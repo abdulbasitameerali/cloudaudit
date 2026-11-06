@@ -17,7 +17,8 @@ services:
 
   moto:
     # Mock AWS (S3, EC2, RDS, IAM) on one port. State is in memory and lost on restart.
-    image: motoserver/moto:latest
+    # Pinned to the exact image pulled for the Week 7 demo (moto 5.2.6.dev, pulled as :latest on 2026-11-06).
+    image: motoserver/moto@sha256:4ec079cbae737fa957efb6b17732bc4e9cdf33942e947ad70e5696694fca3e5e
     ports:
       - "5000:5000"
 
