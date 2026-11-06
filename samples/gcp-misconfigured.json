@@ -1,0 +1,37 @@
+[
+  {
+    "name": "//storage.googleapis.com/cloudaudit-demo-public",
+    "assetType": "storage.googleapis.com/Bucket",
+    "resource": { "data": { "name": "cloudaudit-demo-public", "versioning": { "enabled": false } } },
+    "iamPolicy": {
+      "bindings": [{ "role": "roles/storage.objectViewer", "members": ["allUsers"] }]
+    }
+  },
+  {
+    "name": "//compute.googleapis.com/projects/demo/global/firewalls/allow-admin",
+    "assetType": "compute.googleapis.com/Firewall",
+    "resource": {
+      "data": {
+        "name": "allow-admin",
+        "direction": "INGRESS",
+        "sourceRanges": ["0.0.0.0/0"],
+        "allowed": [{ "IPProtocol": "tcp", "ports": ["22", "3389"] }]
+      }
+    }
+  },
+  {
+    "name": "//cloudsql.googleapis.com/projects/demo/instances/app-db",
+    "assetType": "sqladmin.googleapis.com/Instance",
+    "resource": {
+      "data": {
+        "name": "app-db",
+        "settings": {
+          "ipConfiguration": {
+            "ipv4Enabled": true,
+            "authorizedNetworks": [{ "name": "anyone", "value": "0.0.0.0/0" }]
+          }
+        }
+      }
+    }
+  }
+]
