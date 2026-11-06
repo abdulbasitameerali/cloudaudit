@@ -1,0 +1,20 @@
+export interface AwsCredentials {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+}
+
+/**
+ * Base client config. When AWS_ENDPOINT is set (local Moto server), every client is
+ * pointed at it. Never set AWS_ENDPOINT in production.
+ */
+export function clientConfig(credentials: AwsCredentials, region: string) {
+  const endpoint = process.env.AWS_ENDPOINT || undefined;
+  return { region, credentials, ...(endpoint ? { endpoint } : {}), maxAttempts: 2 };
+}
+
+/** S3 additionally needs path-style URLs against a custom endpoint (no bucket subdomains). */
+export function s3Config(credentials: AwsCredentials, region: string) {
+  const base = clientConfig(credentials, region);
+  return { ...base, ...(base.endpoint ? { forcePathStyle: true } : {}) };
+}

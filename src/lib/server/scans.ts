@@ -16,7 +16,7 @@ export async function getScan(userId: string, id: string) {
   const scan = await prisma.scan.findFirst({
     where: { id, userId },
     select: {
-      id: true, mode: true, provider: true, status: true, score: true, fileName: true, resourceCount: true, createdAt: true,
+      id: true, mode: true, provider: true, status: true, score: true, fileName: true, resourceCount: true, warnings: true, createdAt: true,
       findings: { select: { id: true, ruleId: true, title: true, severity: true, resourceId: true, provider: true, description: true, remediation: true } },
     },
   });

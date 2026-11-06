@@ -8,11 +8,28 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String            @id @default(cuid())
+  email        String            @unique
   passwordHash String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime          @default(now())
   scans        Scan[]
+  credentials  CloudCredential[]
+}
+
+/// AWS keys for live scans. Both key parts are stored only as AES-256-GCM ciphertext.
+model CloudCredential {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider         CloudProvider
+  /// Last 4 chars of the access key id, for display only
+  keyHint          String
+  encryptedPayload String
+  region           String
+  createdAt        DateTime      @default(now())
+  scans            Scan[]
+
+  @@index([userId])
 }
 
 enum ScanMode {
@@ -41,16 +58,19 @@ enum Severity {
 }
 
 model Scan {
-  id            String        @id @default(cuid())
+  id            String           @id @default(cuid())
   userId        String
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   mode          ScanMode
   provider      CloudProvider
-  status        ScanStatus    @default(PENDING)
+  status        ScanStatus       @default(PENDING)
   score         Int?
   fileName      String?
-  resourceCount Int           @default(0)
-  createdAt     DateTime      @default(now())
+  resourceCount Int              @default(0)
+  warnings      String[]         @default([])
+  credentialId  String?
+  credential    CloudCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  createdAt     DateTime         @default(now())
   findings      Finding[]
 
   @@index([userId])

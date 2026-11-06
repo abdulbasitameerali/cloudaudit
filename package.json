@@ -8,9 +8,16 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:integration": "vitest run -c vitest.integration.config.ts",
+    "moto:seed": "bash scripts/seed-moto.sh",
+    "demo:reset": "docker compose restart moto && bash scripts/seed-moto.sh"
   },
   "dependencies": {
+    "@aws-sdk/client-ec2": "^3.1163.0",
+    "@aws-sdk/client-iam": "^3.1163.0",
+    "@aws-sdk/client-rds": "^3.1163.0",
+    "@aws-sdk/client-s3": "^3.1163.0",
     "@cdktf/hcl2json": "^0.21.0",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",

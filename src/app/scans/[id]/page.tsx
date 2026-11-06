@@ -39,6 +39,15 @@ export default async function ScanResult({ params }: { params: Promise<{ id: str
         </div>
       </div>
 
+      {scan.status === "FAILED" && (
+        <p role="alert" className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800">This scan failed. Check the keys and try again.</p>
+      )}
+      {scan.warnings.length > 0 && (
+        <ul className="rounded border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-900">
+          {scan.warnings.map((w) => <li key={w}>Warning: {w}</li>)}
+        </ul>
+      )}
+
       {scan.findings.length === 0 ? (
         <p className="rounded border bg-white p-8 text-center text-green-700">No misconfigurations found.</p>
       ) : (

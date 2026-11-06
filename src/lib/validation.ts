@@ -17,3 +17,11 @@ export const configUploadSchema = z.object({
 });
 
 export const scanIdSchema = z.string().min(1).max(64);
+
+const AWS_REGIONS = /^[a-z]{2}(-gov)?-[a-z]+-\d$/;
+
+export const liveScanSchema = z.object({
+  accessKeyId: z.string().trim().min(4).max(128).regex(/^[A-Za-z0-9]+$/, "Invalid access key id"),
+  secretAccessKey: z.string().trim().min(4).max(128),
+  region: z.string().trim().regex(AWS_REGIONS, "Invalid AWS region").default("us-east-1"),
+});
