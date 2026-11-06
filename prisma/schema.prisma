@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  scans        Scan[]
+}
+
+enum ScanMode {
+  CONFIG
+  LIVE
+}
+
+enum CloudProvider {
+  aws
+  gcp
+  azure
+}
+
+enum ScanStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+model Scan {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode          ScanMode
+  provider      CloudProvider
+  status        ScanStatus    @default(PENDING)
+  score         Int?
+  fileName      String?
+  resourceCount Int           @default(0)
+  createdAt     DateTime      @default(now())
+  findings      Finding[]
+
+  @@index([userId])
+  @@index([userId, createdAt])
+}
+
+model Finding {
+  id          String        @id @default(cuid())
+  scanId      String
+  scan        Scan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  ruleId      String
+  title       String
+  severity    Severity
+  resourceId  String
+  provider    CloudProvider
+  description String
+  remediation String
+
+  @@index([scanId])
+}
