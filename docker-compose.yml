@@ -1,0 +1,40 @@
+# Local development stack. All secrets below are DEV-ONLY placeholders.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cloudaudit
+      POSTGRES_PASSWORD: cloudaudit
+      POSTGRES_DB: cloudaudit
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudaudit"]
+      interval: 3s
+      retries: 20
+
+  moto:
+    # Mock AWS (S3, EC2, RDS, IAM) on one port. State is in memory and lost on restart.
+    image: motoserver/moto:latest
+    ports:
+      - "5000:5000"
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      moto:
+        condition: service_started
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://cloudaudit:cloudaudit@postgres:5432/cloudaudit
+      JWT_SECRET: dev-only-jwt-secret-change-me-0123456789abcdef
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      AWS_ENDPOINT: http://moto:5000
+
+volumes:
+  pgdata:

@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CloudAudit
 
-## Getting Started
+Zero-cost cloud misconfiguration scanner for students and startups (FYP).
 
-First, run the development server:
+- **Config scan:** upload AWS Terraform (`.tf`), a GCP Cloud Asset Inventory export or an Azure ARM template (`.json`).
+- **Live AWS scan:** enter read-only AWS keys. Only List/Get/Describe APIs are called, and keys are stored encrypted with AES-256-GCM.
+
+## Run everything with Docker
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d --build
+npm install
+npm run demo:reset
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000, sign up, choose **New scan → Live AWS** and enter any keys (for example `testing` / `testing`) with region `us-east-1`. Moto accepts any credentials.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm run demo:reset` restarts Moto (clearing its in-memory state) and seeds these misconfigured resources: a public S3 bucket without versioning, a security group with SSH and RDP open to 0.0.0.0/0, an unencrypted EBS volume, a public unencrypted RDS instance, IAM user `alice` (console password, no MFA) and a `*:*` IAM policy.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Run the app locally (Postgres and Moto still in Docker)
 
-## Learn More
+```bash
+docker compose up -d postgres moto
+cp .env.example .env
+npx prisma migrate deploy
+npm run moto:seed
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+In `.env`, set `DATABASE_URL=postgresql://cloudaudit:cloudaudit@localhost:5432/cloudaudit`, a 32+ character `JWT_SECRET` and a 64-hex-character `ENCRYPTION_KEY`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Command | What it runs |
+|---|---|
+| `npm test` | Unit tests: the 10 rules on `/samples`, AES-GCM, and a read-only guard on the scanner |
+| `npm run test:integration` | Live AWS scanner against Moto. Resets and seeds Moto first, then asserts the expected findings. Needs Moto on `AWS_ENDPOINT` (default `http://localhost:5000`) |
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`AWS_ENDPOINT` is for local development only. When it is set, every AWS SDK client uses it, and S3 uses path-style URLs (`forcePathStyle: true`).
