@@ -1,5 +1,6 @@
 import { Palette, ShieldCheck } from "lucide-react";
 import { ConnectionsCard } from "@/components/ConnectionsCard";
+import { SessionsCard } from "@/components/SessionsCard";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/misc";
@@ -15,6 +16,7 @@ export default function Settings() {
         </CardHeader>
       </Card>
       <ConnectionsCard />
+      <SessionsCard />
       <Card>
         <CardHeader><div className="flex gap-3"><ShieldCheck className="size-5 text-primary" /><div><CardTitle>Scoring</CardTitle><CardDescription>How the security score is calculated.</CardDescription></div></div></CardHeader>
         <CardContent className="text-sm text-muted-foreground">

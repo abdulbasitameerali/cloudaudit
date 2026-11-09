@@ -13,14 +13,24 @@ describe("assertEnv", () => {
   it("allows AWS_ENDPOINT outside production (Moto in dev / CI)", () =>
     expect(() => assertEnv({ ...base, AWS_ENDPOINT: "http://localhost:5000" })).not.toThrow());
 
+  const prodEmail = { APP_URL: "https://cloudaudit.example", RESEND_API_KEY: "re_test", EMAIL_FROM: "CloudAudit <noreply@cloudaudit.example>" };
+
+  it("accepts a complete production env", () =>
+    expect(() => assertEnv({ ...base, ...prodEmail, VERCEL_ENV: "production" })).not.toThrow());
+
+  it("requires https APP_URL and email settings in production", () => {
+    expect(() => assertEnv({ ...base, VERCEL_ENV: "production" })).toThrow(/APP_URL[\s\S]*RESEND_API_KEY[\s\S]*EMAIL_FROM/);
+    expect(() => assertEnv({ ...base, ...prodEmail, APP_URL: "http://cloudaudit.example", VERCEL_ENV: "production" })).toThrow(/APP_URL/);
+  });
+
   it("rejects AWS_ENDPOINT in Vercel production", () =>
-    expect(() => assertEnv({ ...base, VERCEL_ENV: "production", AWS_ENDPOINT: "http://moto:5000" })).toThrow(/AWS_ENDPOINT/));
+    expect(() => assertEnv({ ...base, ...prodEmail, VERCEL_ENV: "production", AWS_ENDPOINT: "http://moto:5000" })).toThrow(/AWS_ENDPOINT/));
 
   it("allows AWS_ENDPOINT on Vercel preview", () =>
     expect(() => assertEnv({ ...base, VERCEL_ENV: "preview", AWS_ENDPOINT: "http://moto:5000" })).not.toThrow());
 
   it("rejects the all-zero dev encryption key in production", () =>
-    expect(() => assertEnv({ ...base, APP_ENV: "production", ENCRYPTION_KEY: "0".repeat(64) })).toThrow(/ENCRYPTION_KEY/));
+    expect(() => assertEnv({ ...base, ...prodEmail, APP_ENV: "production", ENCRYPTION_KEY: "0".repeat(64) })).toThrow(/ENCRYPTION_KEY/));
 
   it("lists every problem without leaking values", () => {
     const secret = "short-secret";

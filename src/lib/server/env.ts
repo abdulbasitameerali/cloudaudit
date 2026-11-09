@@ -30,6 +30,12 @@ export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (isProductionDeploy(env) && env.AWS_ENDPOINT) {
     problems.push("AWS_ENDPOINT: must not be set in production (it redirects every AWS call, e.g. to Moto)");
   }
+  if (isProductionDeploy(env)) {
+    // Email is how users verify and recover accounts; links must use a fixed, trusted origin.
+    if (!env.APP_URL?.startsWith("https://")) problems.push("APP_URL: must be set to the https:// origin of the app in production");
+    if (!env.RESEND_API_KEY) problems.push("RESEND_API_KEY: required in production (verification and reset emails)");
+    if (!env.EMAIL_FROM) problems.push("EMAIL_FROM: required in production, e.g. \"CloudAudit <noreply@your-domain>\"");
+  }
   if (isProductionDeploy(env) && /^0+$/.test(env.ENCRYPTION_KEY ?? "")) {
     problems.push("ENCRYPTION_KEY: the dev placeholder key must not be used in production");
   }

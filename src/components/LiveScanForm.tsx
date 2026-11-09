@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 import { FieldError, Input, Label } from "./ui/input";
 import { cn } from "./ui/utils";
 
-type Setup = { enabled: false } | { enabled: true; accountId: string; externalId: string; templateUrl: string; quickCreateUrl: string | null };
+type Setup = { enabled: false; needsVerification?: boolean } | { enabled: true; accountId: string; externalId: string; templateUrl: string; quickCreateUrl: string | null };
 type Method = "role" | "keys";
 
 function CopyField({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
@@ -40,7 +40,7 @@ export function LiveScanForm({ busy, errors, onSubmit }: {
 
   useEffect(() => {
     fetch("/api/connections/aws/setup")
-      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((r) => (r.ok ? r.json() : { enabled: false, needsVerification: r.status === 403 }))
       .then((s: Setup) => { setSetup(s); if (!s.enabled) setMethod("keys"); })
       .catch(() => { setSetup({ enabled: false }); setMethod("keys"); });
   }, []);
@@ -60,6 +60,15 @@ export function LiveScanForm({ busy, errors, onSubmit }: {
       <p className="mt-0.5 text-xs text-muted-foreground">{text}</p>
     </button>
   );
+
+  if (setup && !setup.enabled && setup.needsVerification) {
+    return (
+      <div className="flex gap-3 rounded-lg border border-medium/40 bg-medium/10 p-4 text-sm">
+        <AlertTriangle className="mt-0.5 size-5 shrink-0 text-medium" />
+        <p><span className="font-semibold">Verify your email first.</span> <span className="text-muted-foreground">Live scans connect to a real cloud account, so they need a verified email. Use the link we emailed you, or resend it from the banner above.</span></p>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">

@@ -69,7 +69,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <FieldError id="email-error">{errors.email}</FieldError>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                {isLogin && <Link href="/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</Link>}
+              </div>
               <Input id="password" name="password" type="password" autoComplete={isLogin ? "current-password" : "new-password"}
                 placeholder={isLogin ? "" : "At least 8 characters"} aria-invalid={!!errors.password} aria-describedby="password-error" />
               <FieldError id="password-error">{errors.password}</FieldError>

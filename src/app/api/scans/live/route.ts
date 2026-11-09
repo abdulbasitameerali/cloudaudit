@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
-import { requireUserId } from "@/lib/server/auth";
+import { requireVerifiedUser } from "@/lib/server/auth";
 import { ApiError, withErrors } from "@/lib/server/errors";
 import { encrypt } from "@/lib/server/crypto";
 import { getOrCreateExternalId } from "@/lib/server/connections";
@@ -54,7 +54,8 @@ async function resolveAccess(userId: string, input: LiveScanInput): Promise<{ cr
  *   only if saveKeys is true, and then only as AES-256-GCM ciphertext.
  */
 export const POST = withErrors(async (req: Request) => {
-  const userId = await requireUserId();
+  // Scanning a real cloud account needs a verified email (config uploads don't).
+  const { id: userId } = await requireVerifiedUser();
   const input = liveScanSchema.parse(await req.json().catch(() => ({})));
   const { creds, credentialId, label } = await resolveAccess(userId, input);
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUserId } from "@/lib/server/auth";
+import { requireVerifiedUser } from "@/lib/server/auth";
 import { withErrors } from "@/lib/server/errors";
 import { getOrCreateExternalId } from "@/lib/server/connections";
 import { cloudAuditAccountId } from "@/lib/aws/assume-role";
@@ -9,7 +9,7 @@ import { cloudAuditAccountId } from "@/lib/aws/assume-role";
  * CloudAudit's AWS account id, their External ID and the CloudFormation template.
  */
 export const GET = withErrors(async (req: Request) => {
-  const userId = await requireUserId();
+  const { id: userId } = await requireVerifiedUser();
   const accountId = cloudAuditAccountId();
   if (!accountId) return NextResponse.json({ enabled: false });
 
