@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { assertSameOrigin } from "./csrf";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
@@ -26,10 +27,12 @@ export function toErrorResponse(err: unknown): NextResponse<ErrorBody> {
   return NextResponse.json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong" } }, { status: 500 });
 }
 
-/** Wraps a route handler so every error goes through the central handler. */
+/** Wraps a route handler: CSRF Origin check, then every error goes through the central handler. */
 export function withErrors<A extends unknown[]>(handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
     try {
+      const req = args[0];
+      if (req instanceof Request) assertSameOrigin(req);
       return await handler(...args);
     } catch (err) {
       return toErrorResponse(err);
