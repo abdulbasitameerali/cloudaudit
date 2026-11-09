@@ -10,6 +10,8 @@ const schema = z
     DATABASE_URL: z.string().url("DATABASE_URL must be a postgres connection URL"),
     JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
     ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be 64 hex characters (32 bytes)"),
+    ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,16}$/, "ENCRYPTION_KEY_ID must be 1-16 letters, digits, _ or -").optional().or(z.literal("")),
+    ENCRYPTION_KEYS_OLD: z.string().regex(/^([A-Za-z0-9_-]{1,16}:[0-9a-fA-F]{64})(,[A-Za-z0-9_-]{1,16}:[0-9a-fA-F]{64})*$/, "ENCRYPTION_KEYS_OLD must look like k1:<64 hex>,k2:<64 hex>").optional().or(z.literal("")),
     AWS_ENDPOINT: z.string().url().optional().or(z.literal("")),
     CLOUDAUDIT_AWS_ACCOUNT_ID: z.string().regex(/^\d{12}$/, "CLOUDAUDIT_AWS_ACCOUNT_ID must be a 12-digit AWS account id").optional().or(z.literal("")),
     CLOUDAUDIT_TEMPLATE_S3_URL: z.string().url().startsWith("https://").optional().or(z.literal("")),
