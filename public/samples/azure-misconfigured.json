@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-01-01",
+      "name": "cloudauditdemo",
+      "properties": { "allowBlobPublicAccess": true },
+      "resources": [
+        {
+          "type": "blobServices",
+          "apiVersion": "2023-01-01",
+          "name": "default",
+          "properties": { "isVersioningEnabled": false }
+        }
+      ]
+    },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-04-01",
+      "name": "vm-nsg",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "allow-ssh",
+            "properties": {
+              "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "priority": 100,
+              "sourceAddressPrefix": "*", "destinationPortRange": "22"
+            }
+          },
+          {
+            "name": "allow-rdp",
+            "properties": {
+              "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "priority": 110,
+              "sourceAddressPrefix": "Internet", "destinationPortRange": "3389"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Sql/servers",
+      "apiVersion": "2023-05-01-preview",
+      "name": "cloudaudit-sql",
+      "properties": { "publicNetworkAccess": "Enabled" },
+      "resources": [
+        {
+          "type": "firewallRules",
+          "apiVersion": "2023-05-01-preview",
+          "name": "AllowAll",
+          "properties": { "startIpAddress": "0.0.0.0", "endIpAddress": "255.255.255.255" }
+        }
+      ]
+    },
+    {
+      "type": "Microsoft.Sql/servers/databases/transparentDataEncryption",
+      "apiVersion": "2023-05-01-preview",
+      "name": "cloudaudit-sql/appdb/current",
+      "properties": { "state": "Disabled" }
+    }
+  ]
+}

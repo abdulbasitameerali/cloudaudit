@@ -1,57 +1,90 @@
 "use client";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
+import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+import { FieldError, Input, Label } from "./ui/input";
+import { errMsg, fieldErrors } from "./ui/utils";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const params = useSearchParams();
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isLogin = mode === "login";
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
-    setError(null);
+    setErrors({});
+    setFormError(null);
     const fd = new FormData(e.currentTarget);
     const res = await fetch(`/api/auth/${mode}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: fd.get("email"), password: fd.get("password") }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      setError(body?.error?.details?.[0]?.message ?? body?.error?.message ?? "Request failed");
+    }).catch(() => null);
+    if (!res?.ok) {
+      setBusy(false);
+      const body = res ? await res.json().catch(() => null) : null;
+      const fe = fieldErrors(body);
+      setErrors(fe);
+      // 400 validation errors are shown inline on the field; anything else (401, 409, 500) above the button.
+      if (Object.keys(fe).length === 0) {
+        const msg = errMsg(body, res ? "Request failed" : "Network error, please try again");
+        if (res?.status === 409) setErrors({ email: msg });
+        else setFormError(msg);
+      }
       return;
     }
+    toast.success(isLogin ? "Welcome back" : "Account created");
     const next = params.get("next");
-    router.push(next?.startsWith("/") && !next.startsWith("//") ? next : "/scans");
+    router.push(next?.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
     router.refresh();
   }
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-sm space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold">{mode === "login" ? "Log in" : "Create account"}</h1>
-      <label className="block text-sm">
-        Email
-        <input name="email" type="email" required className="mt-1 w-full rounded border px-3 py-2" />
-      </label>
-      <label className="block text-sm">
-        Password
-        <input name="password" type="password" required minLength={8} className="mt-1 w-full rounded border px-3 py-2" />
-      </label>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <button disabled={busy} className="w-full rounded bg-indigo-600 py-2 font-medium text-white disabled:opacity-50">
-        {busy ? "Please wait…" : mode === "login" ? "Log in" : "Sign up"}
-      </button>
-      <p className="text-center text-sm text-slate-600">
-        {mode === "login" ? (
-          <>No account? <Link href="/signup" className="text-indigo-600">Sign up</Link></>
-        ) : (
-          <>Have an account? <Link href="/login" className="text-indigo-600">Log in</Link></>
-        )}
-      </p>
-    </form>
+    <div className="relative flex min-h-screen flex-col">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,var(--primary)_0%,transparent_70%)] opacity-15" />
+      <header className="relative flex items-center justify-between p-4 sm:px-6">
+        <Logo />
+        <ThemeToggle />
+      </header>
+      <main className="relative flex flex-1 items-center justify-center px-4 pb-16">
+        <Card className="w-full max-w-sm p-6 sm:p-8">
+          <h1 className="text-xl font-semibold tracking-tight">{isLogin ? "Log in to CloudAudit" : "Create your account"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{isLogin ? "Welcome back. Enter your details." : "Start scanning your cloud in under a minute."}</p>
+          <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" name="email" type="email" autoComplete="email" placeholder="you@university.edu"
+                aria-invalid={!!errors.email} aria-describedby="email-error" />
+              <FieldError id="email-error">{errors.email}</FieldError>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" name="password" type="password" autoComplete={isLogin ? "current-password" : "new-password"}
+                placeholder={isLogin ? "" : "At least 8 characters"} aria-invalid={!!errors.password} aria-describedby="password-error" />
+              <FieldError id="password-error">{errors.password}</FieldError>
+            </div>
+            {formError && <p role="alert" className="rounded-md border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">{formError}</p>}
+            <Button disabled={busy} className="w-full" size="lg">
+              {busy && <Loader2 className="animate-spin" />}
+              {isLogin ? "Log in" : "Create account"}
+            </Button>
+          </form>
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            {isLogin ? "No account? " : "Have an account? "}
+            <Link href={isLogin ? "/signup" : "/login"} className="font-medium text-primary hover:underline">{isLogin ? "Sign up" : "Log in"}</Link>
+          </p>
+        </Card>
+      </main>
+    </div>
   );
 }
