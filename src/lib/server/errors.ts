@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { assertSameOrigin } from "./csrf";
@@ -30,7 +31,9 @@ export function toErrorResponse(err: unknown): NextResponse<ErrorBody> {
       { status: 400 },
     );
   }
+  // Only unexpected failures reach Sentry; ApiError/ZodError above are expected 4xx responses.
   console.error("[unhandled]", err);
+  Sentry.captureException(err);
   return NextResponse.json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong" } }, { status: 500 });
 }
 

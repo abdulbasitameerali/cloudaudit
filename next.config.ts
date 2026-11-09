@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -37,4 +38,14 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Browser events go through the same-origin /monitoring tunnel, so the CSP needs no Sentry host.
+// Source maps are uploaded only when SENTRY_AUTH_TOKEN (+ SENTRY_ORG/SENTRY_PROJECT) is set.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  tunnelRoute: "/monitoring",
+  silent: !process.env.CI,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  telemetry: false,
+});

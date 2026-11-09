@@ -41,3 +41,12 @@ In `.env`, set `DATABASE_URL=postgresql://cloudaudit:cloudaudit@localhost:5432/c
 | `npm run test:integration` | Live AWS scanner against Moto. Resets and seeds Moto first, then asserts the expected findings. Needs Moto on `AWS_ENDPOINT` (default `http://localhost:5000`) |
 
 `AWS_ENDPOINT` is for local development only. When it is set, every AWS SDK client uses it, and S3 uses path-style URLs (`forcePathStyle: true`).
+
+## Monitoring
+
+- **Health check:** `GET /api/health` returns `{ "ok": true, "db": "up", "version": "…" }` with status 200, or 503 with `"db": "down"` when Postgres does not answer `SELECT 1` within 2 seconds. It needs no login, is not rate limited and returns no secrets, so it can be used by an uptime monitor (for example UptimeRobot or Better Stack free tier). `version` is the short Vercel commit SHA, or the `package.json` version locally.
+- **Errors (Sentry):** set `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` (see `.env.example`). Without them Sentry is fully off, so local dev and CI need nothing.
+  - Server errors are reported through `onRequestError` in `src/instrumentation.ts` and from the 500 branch of `toErrorResponse` (`src/lib/server/errors.ts`). Expected 4xx errors (`ApiError`, validation) are not reported.
+  - Browser errors go through the same-origin `/monitoring` tunnel, so the CSP stays `connect-src 'self'` and ad blockers do not drop them.
+  - PII: no user info, cookies or HTTP bodies are collected, and `beforeSend` (`src/lib/sentry-scrub.ts`) strips request bodies, cookies and auth headers, since bodies can hold passwords or AWS keys.
+  - Source maps are uploaded at build time only when `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are set.
