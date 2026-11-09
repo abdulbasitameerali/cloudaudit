@@ -3,7 +3,7 @@
 import { S3Client, CreateBucketCommand, PutBucketAclCommand, PutBucketVersioningCommand, PutPublicAccessBlockCommand } from "@aws-sdk/client-s3";
 import { EC2Client, CreateSecurityGroupCommand, AuthorizeSecurityGroupIngressCommand, CreateVolumeCommand } from "@aws-sdk/client-ec2";
 import { RDSClient, CreateDBInstanceCommand } from "@aws-sdk/client-rds";
-import { IAMClient, CreateUserCommand, CreateLoginProfileCommand, CreatePolicyCommand, AttachUserPolicyCommand } from "@aws-sdk/client-iam";
+import { IAMClient, CreateUserCommand, CreateLoginProfileCommand, CreatePolicyCommand, AttachUserPolicyCommand, CreateRoleCommand } from "@aws-sdk/client-iam";
 
 const endpoint = process.env.AWS_ENDPOINT;
 if (!endpoint || !/^https?:\/\/(localhost|127\.0\.0\.1|moto)(:\d+)?\/?$/.test(endpoint)) {
@@ -57,4 +57,15 @@ const { Policy } = await iam.send(new CreatePolicyCommand({
 }));
 await iam.send(new AttachUserPolicyCommand({ UserName: "alice", PolicyArn: Policy.Arn }));
 
-console.log(`Seeded Moto at ${endpoint}: 2 buckets, SG ${GroupId}, volume ${vol.VolumeId}, RDS cloudaudit-demo-db, user alice, policy ${Policy.Arn}`);
+// The read-only role CloudAudit assumes (what public/cloudaudit-role.yaml creates in a real account).
+// Moto doesn't enforce trust policies or ExternalId; this only exercises the AssumeRole code path.
+const { Role } = await iam.send(new CreateRoleCommand({
+  RoleName: "CloudAuditReadOnly",
+  AssumeRolePolicyDocument: JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{ Effect: "Allow", Principal: { AWS: "arn:aws:iam::111111111111:root" }, Action: "sts:AssumeRole",
+      Condition: { StringEquals: { "sts:ExternalId": "moto-external-id" } } }],
+  }),
+}));
+
+console.log(`Seeded Moto (role ${Role.Arn}) at ${endpoint}: 2 buckets, SG ${GroupId}, volume ${vol.VolumeId}, RDS cloudaudit-demo-db, user alice, policy ${Policy.Arn}`);

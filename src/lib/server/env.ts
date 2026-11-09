@@ -11,6 +11,8 @@ const schema = z
     JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
     ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be 64 hex characters (32 bytes)"),
     AWS_ENDPOINT: z.string().url().optional().or(z.literal("")),
+    CLOUDAUDIT_AWS_ACCOUNT_ID: z.string().regex(/^\d{12}$/, "CLOUDAUDIT_AWS_ACCOUNT_ID must be a 12-digit AWS account id").optional().or(z.literal("")),
+    CLOUDAUDIT_TEMPLATE_S3_URL: z.string().url().startsWith("https://").optional().or(z.literal("")),
   })
   .passthrough();
 

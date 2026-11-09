@@ -20,8 +20,27 @@ export const scanIdSchema = z.string().min(1).max(64);
 
 const AWS_REGIONS = /^[a-z]{2}(-gov)?-[a-z]+-\d$/;
 
-export const liveScanSchema = z.object({
+const region = z.string().trim().regex(AWS_REGIONS, "Invalid AWS region").default("us-east-1");
+
+/** Recommended: assume a read-only role in the user's account. No secrets are sent or stored. */
+const roleScan = z.object({
+  method: z.literal("role"),
+  roleArn: z.string().trim().regex(/^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]{1,512}$/, "Enter a role ARN like arn:aws:iam::123456789012:role/CloudAuditReadOnly"),
+  region,
+});
+
+/** Fallback: long-lived access keys. Used once unless saveKeys is true. */
+const keyScan = z.object({
+  method: z.literal("keys"),
   accessKeyId: z.string().trim().min(4).max(128).regex(/^[A-Za-z0-9]+$/, "Invalid access key id"),
   secretAccessKey: z.string().trim().min(4).max(128),
-  region: z.string().trim().regex(AWS_REGIONS, "Invalid AWS region").default("us-east-1"),
+  region,
+  saveKeys: z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean()).default(false),
 });
+
+/** Old clients sent keys without a "method" field; treat those as a key scan. */
+export const liveScanSchema = z.preprocess(
+  (v) => (v && typeof v === "object" && !("method" in v) ? { ...v, method: "keys" } : v),
+  z.discriminatedUnion("method", [roleScan, keyScan]),
+);
+export type LiveScanInput = z.infer<typeof liveScanSchema>;

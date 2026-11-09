@@ -34,3 +34,24 @@ describe("live AWS scan against Moto", () => {
     expect(computeScore(findings)).toBe(0);
   });
 });
+
+describe("live AWS scan through AssumeRole (Moto)", () => {
+  it("assumes the seeded role and finds the same issues with the temporary credentials", async () => {
+    const { assumeCustomerRole } = await import("@/lib/aws/assume-role");
+    process.env.AWS_ACCESS_KEY_ID ||= "testing"; // CloudAudit's own identity (default provider chain)
+    process.env.AWS_SECRET_ACCESS_KEY ||= "testing";
+    const temp = await assumeCustomerRole({
+      roleArn: "arn:aws:iam::123456789012:role/CloudAuditReadOnly",
+      externalId: "moto-external-id",
+      userId: "integration-test",
+    });
+    expect(temp.sessionToken).toBeTruthy();
+    const viaRole = runRules((await scanAws(temp, "us-east-1")).resources);
+    expect([...new Set(viaRole.map((f) => f.ruleId))].sort()).toEqual([...new Set(findings.map((f) => f.ruleId))].sort());
+  });
+
+  it("rejects a malformed role ARN before calling AWS", async () => {
+    const { assumeCustomerRole, AssumeRoleError } = await import("@/lib/aws/assume-role");
+    await expect(assumeCustomerRole({ roleArn: "arn:aws:iam::bad", externalId: "x", userId: "u" })).rejects.toBeInstanceOf(AssumeRoleError);
+  });
+});

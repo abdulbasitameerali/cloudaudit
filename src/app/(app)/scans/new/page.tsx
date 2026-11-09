@@ -1,11 +1,12 @@
 "use client";
-import { AlertTriangle, CloudCog, FileCode2, FileUp, KeyRound, Loader2, ShieldCheck, Sparkles, UploadCloud, X } from "lucide-react";
+import { CloudCog, FileCode2, FileUp, Loader2, ShieldCheck, Sparkles, UploadCloud, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FieldError, Input, Label } from "@/components/ui/input";
+import { FieldError } from "@/components/ui/input";
+import { LiveScanForm } from "@/components/LiveScanForm";
 import { PageHeader } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, errMsg, fieldErrors } from "@/components/ui/utils";
@@ -86,15 +87,6 @@ export default function NewScan() {
     submit(fetch("/api/scans/config", { method: "POST", body: fd }), (fe) => setFileError(fe.file ?? Object.values(fe)[0]));
   }
 
-  function onLive(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setLiveErrors({});
-    const fd = new FormData(e.currentTarget);
-    submit(
-      fetch("/api/scans/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(fd)) }),
-      setLiveErrors,
-    );
-  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -169,42 +161,14 @@ export default function NewScan() {
 
         <TabsContent value="live">
           <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex gap-3 rounded-lg border border-medium/40 bg-medium/10 p-4 text-sm">
-              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-medium" />
-              <div>
-                <p className="font-semibold">Use read-only credentials</p>
-                <p className="mt-1 text-muted-foreground">
-                  Create an IAM user with only the AWS-managed <code className="text-foreground">SecurityAudit</code> policy. CloudAudit only calls
-                  List / Get / Describe APIs, and keys are encrypted with AES-256-GCM before they are stored.
-                </p>
-              </div>
-            </div>
-            <form onSubmit={onLive} noValidate className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="accessKeyId">Access key ID</Label>
-                <Input id="accessKeyId" name="accessKeyId" autoComplete="off" spellCheck={false} placeholder="AKIA…" className="font-mono"
-                  aria-invalid={!!liveErrors.accessKeyId} aria-describedby="ak-error" />
-                <FieldError id="ak-error">{liveErrors.accessKeyId}</FieldError>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="secretAccessKey">Secret access key</Label>
-                <Input id="secretAccessKey" name="secretAccessKey" type="password" autoComplete="off" className="font-mono"
-                  aria-invalid={!!liveErrors.secretAccessKey} aria-describedby="sk-error" />
-                <FieldError id="sk-error">{liveErrors.secretAccessKey}</FieldError>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="region">Region</Label>
-                <Input id="region" name="region" defaultValue="us-east-1" className="font-mono sm:w-60"
-                  aria-invalid={!!liveErrors.region} aria-describedby="region-error" />
-                <FieldError id="region-error">{liveErrors.region}</FieldError>
-              </div>
-              <div className="flex flex-col-reverse gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><KeyRound className="size-3.5" /> Scans S3, EC2, RDS and IAM.</p>
-                <Button disabled={busy} size="lg">
-                  {busy ? <Loader2 className="animate-spin" /> : <CloudCog />} {busy ? "Scanning AWS…" : "Run live scan"}
-                </Button>
-              </div>
-            </form>
+            <LiveScanForm
+              busy={busy}
+              errors={liveErrors}
+              onSubmit={(body) => {
+                setLiveErrors({});
+                submit(fetch("/api/scans/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), setLiveErrors);
+              }}
+            />
           </Card>
         </TabsContent>
       </Tabs>

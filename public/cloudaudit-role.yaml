@@ -1,0 +1,44 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Read-only IAM role for CloudAudit. CloudAudit can assume it only with your External ID.
+  It grants the AWS-managed SecurityAudit policy (read-only security configuration) and nothing else.
+  Delete this stack at any time to revoke access.
+
+Parameters:
+  CloudAuditAccountId:
+    Type: String
+    Description: CloudAudit's AWS account id (shown on the CloudAudit "Live AWS" page).
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    Description: Your CloudAudit External ID (shown on the CloudAudit "Live AWS" page). Keep it private.
+    MinLength: 32
+    NoEcho: true
+  RoleName:
+    Type: String
+    Default: CloudAuditReadOnly
+
+Resources:
+  CloudAuditRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only access for CloudAudit misconfiguration scans
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${CloudAuditAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit
+
+Outputs:
+  RoleArn:
+    Description: Paste this into CloudAudit
+    Value: !GetAtt CloudAuditRole.Arn
