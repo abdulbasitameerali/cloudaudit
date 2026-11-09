@@ -30,7 +30,8 @@ services:
       moto:
         condition: service_started
     ports:
-      - "3000:3000"
+      # Host port; override with APP_PORT=3030 docker compose up if 3000 is taken.
+      - "${APP_PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgresql://cloudaudit:cloudaudit@postgres:5432/cloudaudit
       JWT_SECRET: dev-only-jwt-secret-change-me-0123456789abcdef
@@ -40,7 +41,7 @@ services:
       CLOUDAUDIT_AWS_ACCOUNT_ID: "111111111111"
       AWS_ACCESS_KEY_ID: testing
       AWS_SECRET_ACCESS_KEY: testing
-      APP_URL: http://localhost:3000
+      APP_URL: http://localhost:${APP_PORT:-3000}
       # No Resend key in dev: emails go to the log and to ./.data/outbox.jsonl (read by npm run smoke).
       EMAIL_DEV_OUTBOX: /app/.data/outbox.jsonl
     volumes:
