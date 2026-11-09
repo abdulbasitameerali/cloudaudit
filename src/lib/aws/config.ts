@@ -1,3 +1,5 @@
+import { isProductionDeploy } from "../server/env";
+
 export interface AwsCredentials {
   accessKeyId: string;
   secretAccessKey: string;
@@ -10,6 +12,8 @@ export interface AwsCredentials {
  */
 export function clientConfig(credentials: AwsCredentials, region: string) {
   const endpoint = process.env.AWS_ENDPOINT || undefined;
+  // Defence in depth: instrumentation.ts already refuses to boot with this combination.
+  if (endpoint && isProductionDeploy()) throw new Error("AWS_ENDPOINT must not be set in production");
   return { region, credentials, ...(endpoint ? { endpoint } : {}), maxAttempts: 2 };
 }
 

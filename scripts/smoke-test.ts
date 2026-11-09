@@ -30,6 +30,7 @@ async function call(path: string, init: RequestInit & { cookie?: string } = {}) 
   if (init.cookie) headers.set("cookie", init.cookie);
   const res = await fetch(BASE + path, { ...init, headers, redirect: "manual" });
   const text = await res.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped API JSON, checked by the assertions below
   let body: any = null;
   try { body = JSON.parse(text); } catch { body = text; }
   return { status: res.status, body, setCookie: res.headers.get("set-cookie") };

@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+/** True on the live production deployment (Vercel sets VERCEL_ENV; APP_ENV covers other hosts). */
+export function isProductionDeploy(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.VERCEL_ENV === "production" || env.APP_ENV === "production";
+}
+
+const schema = z
+  .object({
+    DATABASE_URL: z.string().url("DATABASE_URL must be a postgres connection URL"),
+    JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+    ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be 64 hex characters (32 bytes)"),
+    AWS_ENDPOINT: z.string().url().optional().or(z.literal("")),
+  })
+  .passthrough();
+
+/**
+ * Validates server env. Throws one error listing every problem, so a bad deploy fails at boot
+ * instead of on the first request. Never includes secret values in the message.
+ */
+export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
+  const problems: string[] = [];
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) problems.push(...parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
+
+  if (isProductionDeploy(env) && env.AWS_ENDPOINT) {
+    problems.push("AWS_ENDPOINT: must not be set in production (it redirects every AWS call, e.g. to Moto)");
+  }
+  if (isProductionDeploy(env) && /^0+$/.test(env.ENCRYPTION_KEY ?? "")) {
+    problems.push("ENCRYPTION_KEY: the dev placeholder key must not be used in production");
+  }
+
+  if (problems.length) throw new Error(`Invalid environment:\n- ${problems.join("\n- ")}`);
+}

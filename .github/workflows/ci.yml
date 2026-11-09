@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      moto:
+        # Same digest as docker-compose.yml, so CI and the demo use one Moto build.
+        image: motoserver/moto@sha256:4ec079cbae737fa957efb6b17732bc4e9cdf33942e947ad70e5696694fca3e5e
+        ports:
+          - 5000:5000
+
+    env:
+      AWS_ENDPOINT: http://localhost:5000
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci # postinstall runs `prisma generate`
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Wait for Moto
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:5000/moto-api/ >/dev/null && exit 0
+            sleep 1
+          done
+          echo "Moto did not start" >&2
+          exit 1
+
+      - name: Integration tests (live AWS scanner against Moto)
+        run: npm run test:integration
+
+      - name: Dependency audit (high and critical only)
+        # Non-blocking for now: the remaining advisories (postcss in next, deepmerge-ts in prisma)
+        # only affect build tooling and need the Next 16 / Prisma 7 major upgrades. Make this
+        # blocking once those land.
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
