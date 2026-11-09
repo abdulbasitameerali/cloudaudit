@@ -15,7 +15,7 @@ describe("assertEnv", () => {
 
   const prodEmail = {
     APP_URL: "https://cloudaudit.example", RESEND_API_KEY: "re_test", EMAIL_FROM: "CloudAudit <noreply@cloudaudit.example>",
-    UPSTASH_REDIS_REST_URL: "https://example.upstash.io", UPSTASH_REDIS_REST_TOKEN: "token",
+    UPSTASH_REDIS_REST_URL: "https://example.upstash.io", UPSTASH_REDIS_REST_TOKEN: "token", CRON_SECRET: "c".repeat(32),
   };
 
   it("accepts a complete production env", () =>

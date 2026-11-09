@@ -20,6 +20,7 @@ export const LIMITS = {
   "token:ip": { limit: 20, windowSec: 60 * 60 },
   "scan-config:user": { limit: 30, windowSec: 60 * 60 },
   "scan-live:user": { limit: 10, windowSec: 60 * 60 },
+  "account-delete:user": { limit: 5, windowSec: 60 * 60 },
 } as const satisfies Record<string, { limit: number; windowSec: number }>;
 
 export type LimitName = keyof typeof LIMITS;

@@ -35,6 +35,7 @@ export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
     if (!env.APP_URL?.startsWith("https://")) problems.push("APP_URL: must be set to the https:// origin of the app in production");
     if (!env.RESEND_API_KEY) problems.push("RESEND_API_KEY: required in production (verification and reset emails)");
     if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) problems.push("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN: required in production (rate limiting)");
+    if (!env.CRON_SECRET || env.CRON_SECRET.length < 16) problems.push("CRON_SECRET: required in production (16+ chars), protects the retention job");
     if (!env.EMAIL_FROM) problems.push("EMAIL_FROM: required in production, e.g. \"CloudAudit <noreply@your-domain>\"");
   }
   if (isProductionDeploy(env) && /^0+$/.test(env.ENCRYPTION_KEY ?? "")) {
