@@ -48,7 +48,7 @@ export function LiveScanForm({ busy, errors, onSubmit }: {
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    onSubmit({ ...Object.fromEntries(fd), method, saveKeys: fd.get("saveKeys") === "on" });
+    onSubmit({ ...Object.fromEntries(fd), method, saveKeys: fd.get("saveKeys") === "on", allRegions: fd.get("allRegions") === "on" });
   }
 
   const roleAvailable = setup?.enabled === true;
@@ -134,7 +134,11 @@ export function LiveScanForm({ busy, errors, onSubmit }: {
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="region">Region</Label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="allRegions" defaultChecked className="mt-1" />
+          <span>Scan every enabled region <span className="text-muted-foreground">(recommended: forgotten resources often live in other regions)</span></span>
+        </label>
+        <Label htmlFor="region">Region (used when not scanning every region)</Label>
         <Input id="region" name="region" defaultValue="us-east-1" className="font-mono sm:w-60" aria-invalid={!!errors.region} aria-describedby="region-error" />
         <FieldError id="region-error">{errors.region}</FieldError>
       </div>

@@ -23,9 +23,22 @@ jobs:
         image: motoserver/moto@sha256:4ec079cbae737fa957efb6b17732bc4e9cdf33942e947ad70e5696694fca3e5e
         ports:
           - 5000:5000
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 3s
+          --health-retries 20
 
     env:
       AWS_ENDPOINT: http://localhost:5000
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
@@ -60,7 +73,10 @@ jobs:
           echo "Moto did not start" >&2
           exit 1
 
-      - name: Integration tests (live AWS scanner against Moto)
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Integration tests (live AWS scanner against Moto, scan jobs against Postgres)
         run: npm run test:integration
 
       - name: Dependency audit (high and critical only)

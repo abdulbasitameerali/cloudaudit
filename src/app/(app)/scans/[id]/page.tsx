@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getUserId } from "@/lib/server/auth";
 import { getScan } from "@/lib/server/scans";
 import { ScoreGauge } from "@/components/ScoreGauge";
+import { ScanProgress } from "@/components/ScanProgress";
 import { SEVERITIES, SeverityBadge, type SeverityName } from "@/components/SeverityBadge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/misc";
@@ -36,6 +37,7 @@ export default async function ScanResult({ params }: { params: Promise<{ id: str
             <span className="rounded border px-1.5 font-mono text-xs uppercase leading-5">{scan.provider}</span>
             <span>{scan.mode === "LIVE" ? "Live scan" : "Config scan"}</span>
             <span>{scan.resourceCount} resources checked</span>
+            {scan.regions.length > 0 && <span title={scan.regions.join(", ")}>{scan.regions.length === 1 ? scan.regions[0] : `${scan.regions.length} regions`}</span>}
             <span>{scan.createdAt.toLocaleString()}</span>
           </div>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -49,6 +51,9 @@ export default async function ScanResult({ params }: { params: Promise<{ id: str
         </Card>
       </div>
 
+      {scan.status === "RUNNING" && scan.progress && (
+        <ScanProgress finished={scan.progress.finished} total={scan.progress.total} regions={scan.regions.length} />
+      )}
       {scan.status === "FAILED" && (
         <p role="alert" className="flex items-center gap-2 rounded-lg border border-critical/30 bg-critical/10 p-4 text-sm text-critical">
           <AlertTriangle className="size-4" /> This scan failed. Check the keys and try again.

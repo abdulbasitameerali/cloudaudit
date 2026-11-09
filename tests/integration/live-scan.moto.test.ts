@@ -55,3 +55,27 @@ describe("live AWS scan through AssumeRole (Moto)", () => {
     await expect(assumeCustomerRole({ roleArn: "arn:aws:iam::bad", externalId: "x", userId: "u" })).rejects.toBeInstanceOf(AssumeRoleError);
   });
 });
+
+describe("multi-region scanning (Moto)", () => {
+  it("lists enabled regions, including the seeded second region", async () => {
+    const { listEnabledRegions } = await import("@/lib/aws/live-scan");
+    const regions = await listEnabledRegions(creds);
+    expect(regions).toContain("us-east-1");
+    expect(regions).toContain("eu-west-1");
+  });
+
+  it("finds the SSH-open group forgotten in eu-west-1, and only regional resources there", async () => {
+    const { scanRegionPart } = await import("@/lib/aws/live-scan");
+    const west = await scanRegionPart(creds, "eu-west-1");
+    expect(west.warnings).toEqual([]);
+    expect(west.resources.every((r) => r.kind === "firewall" || r.kind === "disk" || r.kind === "database")).toBe(true);
+    expect(runRules(west.resources).filter((f) => f.ruleId === "CA-002")).toHaveLength(1);
+  });
+
+  it("global part covers S3 and IAM once, regardless of region", async () => {
+    const { scanGlobalPart } = await import("@/lib/aws/live-scan");
+    const g = await scanGlobalPart(creds);
+    const kinds = new Set(g.resources.map((r) => r.kind));
+    expect([...kinds].sort()).toEqual(["iam_policy", "iam_user", "storage_bucket"]);
+  });
+});

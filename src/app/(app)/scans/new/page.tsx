@@ -75,7 +75,7 @@ export default function NewScan() {
       toast.error(errMsg(body, res ? "Scan failed" : "Network error, please try again"));
       return;
     }
-    toast.success(`Scan complete · score ${body.scan.score ?? "—"}`);
+    toast.success(res.status === 202 ? "Scan started" : `Scan complete · score ${body.scan.score ?? "—"}`);
     router.push(`/scans/${body.scan.id}`);
   }
 

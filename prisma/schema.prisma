@@ -105,11 +105,38 @@ model Scan {
   warnings      String[]         @default([])
   credentialId  String?
   credential    CloudCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  /// Regions a live scan covers (empty for config scans).
+  regions       String[]         @default([])
   createdAt     DateTime         @default(now())
+  completedAt   DateTime?
   findings      Finding[]
+  parts         ScanPart[]
 
   @@index([userId])
   @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+enum ScanPartStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+/// One background job of a live scan: "global" (S3, IAM) or "region:<name>" (EC2, RDS).
+/// A part is written exactly once, so queue retries can't duplicate findings.
+model ScanPart {
+  id        String         @id @default(cuid())
+  scanId    String
+  scan      Scan           @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  key       String
+  status    ScanPartStatus @default(PENDING)
+  attempts  Int            @default(0)
+  error     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([scanId, key])
 }
 
 model Finding {

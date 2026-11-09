@@ -36,6 +36,14 @@ await ec2.send(new AuthorizeSecurityGroupIngressCommand({
 }));
 const vol = await ec2.send(new CreateVolumeCommand({ AvailabilityZone: `${region}a`, Size: 10, Encrypted: false }));
 
+// A second region, so multi-region scans have something to find outside us-east-1 (CA-002).
+const ec2West = new EC2Client({ ...cfg, region: "eu-west-1" });
+const west = await ec2West.send(new CreateSecurityGroupCommand({ GroupName: "cloudaudit-demo-forgotten", Description: "Forgotten in another region" }));
+await ec2West.send(new AuthorizeSecurityGroupIngressCommand({
+  GroupId: west.GroupId,
+  IpPermissions: [{ IpProtocol: "tcp", FromPort: 22, ToPort: 22, IpRanges: [{ CidrIp: "0.0.0.0/0" }] }],
+}));
+
 // RDS: public and unencrypted (CA-004, CA-005).
 await rds.send(new CreateDBInstanceCommand({
   DBInstanceIdentifier: "cloudaudit-demo-db",

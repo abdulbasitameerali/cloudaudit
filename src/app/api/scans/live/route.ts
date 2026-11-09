@@ -4,80 +4,91 @@ import { requireVerifiedUser } from "@/lib/server/auth";
 import { ApiError, withErrors } from "@/lib/server/errors";
 import { encrypt } from "@/lib/server/crypto";
 import { getOrCreateExternalId } from "@/lib/server/connections";
-import { liveScanSchema, type LiveScanInput } from "@/lib/validation";
-import { AwsAuthError, scanAws } from "@/lib/aws/live-scan";
+import { enforceLimit } from "@/lib/server/rate-limit";
+import { liveScanSchema } from "@/lib/validation";
+import { listEnabledRegions } from "@/lib/aws/live-scan";
 import { AssumeRoleError, assumeCustomerRole, cloudAuditAccountId } from "@/lib/aws/assume-role";
 import type { AwsCredentials } from "@/lib/aws/config";
-import { computeScore, runRules } from "@/lib/engine";
-import { enforceLimit } from "@/lib/server/rate-limit";
+import { createLiveScan, sealCredentials, type JobAuth } from "@/lib/jobs/scan-jobs";
+import { enqueueScanParts } from "@/lib/jobs/queue";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
 
-/** Resolves the input to AWS credentials and the connection (if any) the scan is linked to. */
-async function resolveAccess(userId: string, input: LiveScanInput): Promise<{ creds: AwsCredentials; credentialId: string | null; label: string }> {
-  if (input.method === "role") {
-    if (!cloudAuditAccountId()) throw new ApiError(503, "ROLE_SCAN_DISABLED", "Role-based scanning is not configured on this server");
-    const externalId = await getOrCreateExternalId(userId);
-    let creds: AwsCredentials;
-    try {
-      creds = await assumeCustomerRole({ roleArn: input.roleArn, externalId, userId });
-    } catch (e) {
-      if (e instanceof AssumeRoleError) throw new ApiError(400, "AWS_ROLE_ASSUME_FAILED", e.message);
-      throw e;
+const AUTH_REJECTED = ["InvalidClientTokenId", "SignatureDoesNotMatch", "InvalidAccessKeyId", "UnrecognizedClientException", "ExpiredToken", "AuthFailure"];
+
+/** Read-only call that both checks the credentials work and finds the regions to scan. */
+async function regionsFor(creds: AwsCredentials, allRegions: boolean, region: string): Promise<string[]> {
+  try {
+    const enabled = await listEnabledRegions(creds);
+    if (!allRegions) {
+      if (enabled.length && !enabled.includes(region)) throw new ApiError(400, "VALIDATION_ERROR", "Invalid input", [{ path: "region", message: `${region} isn't enabled in this account` }]);
+      return [region];
     }
-    // Remember the role (an ARN is not a secret) so it can be reused and deleted from settings.
-    const existing = await prisma.cloudCredential.findFirst({ where: { userId, type: "ROLE", roleArn: input.roleArn }, select: { id: true } });
-    const credentialId = existing?.id ?? (await prisma.cloudCredential.create({
-      data: { userId, provider: "aws", type: "ROLE", roleArn: input.roleArn, region: input.region },
-      select: { id: true },
-    })).id;
-    const account = input.roleArn.split(":")[4];
-    return { creds, credentialId, label: `AWS ${account} ${input.region} (role)` };
+    return enabled.length ? enabled : [region];
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    const name = (e as { name?: string })?.name ?? "";
+    if (AUTH_REJECTED.includes(name)) throw new ApiError(400, "AWS_AUTH_FAILED", "AWS rejected these credentials");
+    // e.g. no ec2:DescribeRegions permission: fall back to the chosen region only.
+    return [region];
   }
-
-  const creds = { accessKeyId: input.accessKeyId, secretAccessKey: input.secretAccessKey };
-  const hint = input.accessKeyId.slice(-4);
-  let credentialId: string | null = null;
-  if (input.saveKeys) {
-    credentialId = (await prisma.cloudCredential.create({
-      data: { userId, provider: "aws", type: "ACCESS_KEY", region: input.region, keyHint: hint, encryptedPayload: encrypt(JSON.stringify(creds)) },
-      select: { id: true },
-    })).id;
-  }
-  return { creds, credentialId, label: `AWS ${input.region} (…${hint})` };
 }
 
 /**
- * POST /api/scans/live
- * - `{ method: "role", roleArn, region }` (recommended): assumes the user's read-only role. No secrets stored.
- * - `{ method: "keys", accessKeyId, secretAccessKey, region, saveKeys? }`: keys are used once and kept
- *   only if saveKeys is true, and then only as AES-256-GCM ciphertext.
+ * POST /api/scans/live — starts a background scan and returns 202 with the scan id; poll
+ * GET /api/scans/:id until status is COMPLETED or FAILED.
+ * - `{ method: "role", roleArn, region, allRegions? }` (recommended): assumes the user's read-only role.
+ * - `{ method: "keys", accessKeyId, secretAccessKey, region, allRegions?, saveKeys? }`: keys are used for
+ *   this scan only (sealed with AES-256-GCM inside the queued jobs) unless saveKeys is true.
+ * allRegions defaults to true: every region enabled in the account.
  */
 export const POST = withErrors(async (req: Request) => {
   // Scanning a real cloud account needs a verified email (config uploads don't).
   const { id: userId } = await requireVerifiedUser();
   await enforceLimit("scan-live:user", userId);
   const input = liveScanSchema.parse(await req.json().catch(() => ({})));
-  const { creds, credentialId, label } = await resolveAccess(userId, input);
 
-  const scan = await prisma.scan.create({
-    data: { userId, mode: "LIVE", provider: "aws", status: "RUNNING", credentialId, fileName: label },
-    select: { id: true },
-  });
+  let creds: AwsCredentials;
+  let credentialId: string | null = null;
+  let auth: JobAuth;
+  let label: string;
 
-  try {
-    const { resources, warnings } = await scanAws(creds, input.region);
-    const findings = runRules(resources);
-    const done = await prisma.scan.update({
-      where: { id: scan.id },
-      data: { status: "COMPLETED", score: computeScore(findings), resourceCount: resources.length, warnings, findings: { create: findings } },
-      select: { id: true, provider: true, score: true, status: true, resourceCount: true, warnings: true, createdAt: true, _count: { select: { findings: true } } },
-    });
-    return NextResponse.json({ scan: done }, { status: 201 });
-  } catch (e) {
-    await prisma.scan.update({ where: { id: scan.id }, data: { status: "FAILED" } });
-    if (e instanceof AwsAuthError) throw new ApiError(400, "AWS_AUTH_FAILED", e.message);
-    throw e;
+  if (input.method === "role") {
+    if (!cloudAuditAccountId()) throw new ApiError(503, "ROLE_SCAN_DISABLED", "Role-based scanning is not configured on this server");
+    try {
+      creds = await assumeCustomerRole({ roleArn: input.roleArn, externalId: await getOrCreateExternalId(userId), userId });
+    } catch (e) {
+      if (e instanceof AssumeRoleError) throw new ApiError(400, "AWS_ROLE_ASSUME_FAILED", e.message);
+      throw e;
+    }
+    // Remember the role (an ARN is not a secret) so workers can re-assume it and the user can delete it.
+    const existing = await prisma.cloudCredential.findFirst({ where: { userId, type: "ROLE", roleArn: input.roleArn }, select: { id: true } });
+    credentialId = existing?.id ?? (await prisma.cloudCredential.create({
+      data: { userId, provider: "aws", type: "ROLE", roleArn: input.roleArn, region: input.region }, select: { id: true },
+    })).id;
+    auth = { credentialId };
+    label = `AWS ${input.roleArn.split(":")[4]} (role)`;
+  } else {
+    creds = { accessKeyId: input.accessKeyId, secretAccessKey: input.secretAccessKey };
+    label = `AWS (…${input.accessKeyId.slice(-4)})`;
+    auth = sealCredentials(creds); // replaced below if the user saves the keys
   }
+
+  const regions = await regionsFor(creds, input.allRegions, input.region);
+
+  // Save keys only after AWS accepted them.
+  if (input.method === "keys" && input.saveKeys) {
+    credentialId = (await prisma.cloudCredential.create({
+      data: { userId, provider: "aws", type: "ACCESS_KEY", region: input.region, keyHint: input.accessKeyId.slice(-4), encryptedPayload: encrypt(JSON.stringify(creds)) },
+      select: { id: true },
+    })).id;
+    auth = { credentialId };
+  }
+
+  const { scanId, jobs } = await createLiveScan({
+    userId, credentialId, auth, regions,
+    label: `${label} · ${regions.length === 1 ? regions[0] : `${regions.length} regions`}`,
+  });
+  await enqueueScanParts(jobs);
+  return NextResponse.json({ scan: { id: scanId, status: "RUNNING", regions, parts: jobs.length } }, { status: 202 });
 });

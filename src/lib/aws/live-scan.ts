@@ -10,7 +10,7 @@ import {
   GetBucketPolicyStatusCommand,
   GetBucketVersioningCommand,
 } from "@aws-sdk/client-s3";
-import { EC2Client, DescribeSecurityGroupsCommand, DescribeVolumesCommand, type DescribeVolumesCommandOutput } from "@aws-sdk/client-ec2";
+import { EC2Client, DescribeRegionsCommand, DescribeSecurityGroupsCommand, DescribeVolumesCommand, type DescribeVolumesCommandOutput } from "@aws-sdk/client-ec2";
 import { RDSClient, DescribeDBInstancesCommand, type DescribeDBInstancesCommandOutput } from "@aws-sdk/client-rds";
 import {
   IAMClient,
@@ -194,23 +194,65 @@ export class AwsAuthError extends Error {}
 
 const AUTH_ERRORS = ["InvalidClientTokenId", "SignatureDoesNotMatch", "InvalidAccessKeyId", "UnrecognizedClientException", "ExpiredToken"];
 
-export async function scanAws(creds: AwsCredentials, region: string): Promise<LiveScanOutput> {
-  const tasks: [string, () => Promise<Resource[]>][] = [
-    ["S3", () => scanS3(creds, region)],
-    ["EC2", () => scanEc2(creds, region)],
-    ["RDS", () => scanRds(creds, region)],
-    ["IAM", () => scanIam(creds)],
-  ];
+/** AWS throttling / transient errors: the job queue should retry the part instead of giving up. */
+const RETRYABLE = ["ThrottlingException", "Throttling", "RequestLimitExceeded", "TooManyRequestsException", "SlowDown", "ServiceUnavailable", "InternalError", "RequestTimeout", "TimeoutError"];
+export class RetryableAwsError extends Error {}
+
+type Task = [label: string, run: () => Promise<Resource[]>];
+
+/**
+ * Runs service scans side by side. A service that fails (e.g. AccessDenied) becomes a warning and
+ * the rest still count. Rejected credentials fail the whole part; if every service failed only with
+ * throttling/transient errors, a RetryableAwsError asks the queue to retry.
+ */
+async function runTasks(tasks: Task[]): Promise<LiveScanOutput> {
   const settled = await Promise.allSettled(tasks.map(([, fn]) => fn()));
   const resources: Resource[] = [];
   const warnings: string[] = [];
+  const failures: string[] = [];
   settled.forEach((r, i) => {
     if (r.status === "fulfilled") resources.push(...r.value);
     else {
-      if (AUTH_ERRORS.includes(errName(r.reason))) throw new AwsAuthError("AWS rejected the access keys");
-      warnings.push(`${tasks[i][0]}: could not be scanned (${errName(r.reason)})`);
+      const name = errName(r.reason);
+      if (AUTH_ERRORS.includes(name)) throw new AwsAuthError("AWS rejected the access keys");
+      failures.push(name);
+      warnings.push(`${tasks[i][0]}: could not be scanned (${name})`);
     }
   });
-  if (resources.length === 0 && warnings.length === tasks.length) throw new AwsAuthError("No service could be scanned with these keys");
+  if (failures.length === tasks.length && failures.every((n) => RETRYABLE.includes(n))) {
+    throw new RetryableAwsError(`AWS throttled every request (${failures.join(", ")})`);
+  }
+  return { resources, warnings };
+}
+
+/** Account-wide services, scanned once per scan: S3 (all buckets, any region) and IAM. */
+export function scanGlobalPart(creds: AwsCredentials): Promise<LiveScanOutput> {
+  return runTasks([
+    ["S3", () => scanS3(creds, "us-east-1")],
+    ["IAM", () => scanIam(creds)],
+  ]);
+}
+
+/** Regional services, scanned once per region: EC2 security groups and volumes, RDS. */
+export function scanRegionPart(creds: AwsCredentials, region: string): Promise<LiveScanOutput> {
+  return runTasks([
+    [`EC2 (${region})`, () => scanEc2(creds, region)],
+    [`RDS (${region})`, () => scanRds(creds, region)],
+  ]);
+}
+
+/** Regions enabled for the account (opt-in regions that are off are skipped by AWS). */
+export async function listEnabledRegions(creds: AwsCredentials): Promise<string[]> {
+  const ec2 = new EC2Client(clientConfig(creds, "us-east-1"));
+  const { Regions = [] } = await ec2.send(new DescribeRegionsCommand({}));
+  return Regions.map((r) => r.RegionName!).filter(Boolean).sort();
+}
+
+/** One-shot scan of the global services plus one region, in-process (used by tests and small scans). */
+export async function scanAws(creds: AwsCredentials, region: string): Promise<LiveScanOutput> {
+  const [global, regional] = await Promise.all([scanGlobalPart(creds), scanRegionPart(creds, region)]);
+  const resources = [...global.resources, ...regional.resources];
+  const warnings = [...global.warnings, ...regional.warnings];
+  if (resources.length === 0 && warnings.length === 4) throw new AwsAuthError("No service could be scanned with these keys");
   return { resources, warnings };
 }

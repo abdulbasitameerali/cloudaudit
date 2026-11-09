@@ -20,5 +20,7 @@ export function clientConfig(credentials: AwsCredentials, region: string) {
 /** S3 additionally needs path-style URLs against a custom endpoint (no bucket subdomains). */
 export function s3Config(credentials: AwsCredentials, region: string) {
   const base = clientConfig(credentials, region);
-  return { ...base, ...(base.endpoint ? { forcePathStyle: true } : {}) };
+  // followRegionRedirects: buckets live in many regions; without it, reading a bucket outside the
+  // client's region fails with a 301 PermanentRedirect on real AWS.
+  return { ...base, followRegionRedirects: true, ...(base.endpoint ? { forcePathStyle: true } : {}) };
 }

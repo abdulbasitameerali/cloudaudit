@@ -28,6 +28,7 @@ export function Dashboard() {
   const [scans, setScans] = useState<ScanSummary[] | null>(null);
   const [latest, setLatest] = useState<ScanDetail | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -36,6 +37,7 @@ export function Dashboard() {
       if (!res?.ok) { setFailed(true); toast.error(errMsg(body, "Could not load scans")); return; }
       const list: ScanSummary[] = body.scans;
       setScans(list);
+      setTotal(body.total ?? list.length);
       const last = list.find((s) => s.status === "COMPLETED");
       if (!last) return setLatest(null);
       // Severity breakdown isn't in the list response, so fetch the latest scan's detail (see UI_NEEDS.md).
@@ -89,7 +91,7 @@ export function Dashboard() {
       sub: delta === null ? "First scan" : <span className={cn("inline-flex items-center gap-1", delta >= 0 ? "text-good" : "text-critical")}>{delta >= 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}{delta >= 0 ? "+" : ""}{delta} vs previous</span> },
     { label: "Open findings", value: latest ? totalFindings : "—", cls: "", icon: AlertTriangle, sub: "In latest scan" },
     { label: "Critical", value: latest ? sevData[0].value : "—", cls: "text-critical", icon: ShieldAlert, sub: "Fix these first" },
-    { label: "Total scans", value: scans.length, cls: "", icon: Server, sub: `${completed.length} completed` },
+    { label: "Total scans", value: total, cls: "", icon: Server, sub: `${completed.length} completed recently` },
   ];
 
   return (

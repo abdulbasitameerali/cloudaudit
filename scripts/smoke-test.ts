@@ -40,6 +40,18 @@ async function call(path: string, init: RequestInit & { cookie?: string } = {}) 
   return { status: res.status, body, setCookie: res.headers.get("set-cookie") };
 }
 
+/** Live scans run as background jobs: wait until the scan leaves RUNNING. */
+async function waitForScan(id: string, cookie: string, timeoutMs = 120_000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const r = await call(`/api/scans/${id}`, { cookie });
+    if (r.status !== 200) throw new Error(`GET scan ${r.status}`);
+    if (r.body.scan.status !== "RUNNING") return r.body.scan;
+    if (Date.now() > end) throw new Error(`still RUNNING after ${timeoutMs / 1000}s (${r.body.scan.progress?.finished}/${r.body.scan.progress?.total} parts)`);
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+}
+
 const cookieOf = (setCookie: string | null) => {
   expect(setCookie, "no session cookie set");
   return setCookie.split(";")[0];
@@ -122,14 +134,13 @@ await step("Verify email with the link from the dev outbox", async () => {
 });
 
 await step("Live AWS scan (access keys, not saved) against Moto", async () => {
-  const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing", region: "us-east-1" }), cookie: cookieA });
-  expect(r.status === 201, `status ${r.status}: ${JSON.stringify(r.body)}`);
-  const scan = r.body.scan;
+  const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing", region: "us-east-1", allRegions: false }), cookie: cookieA });
+  expect(r.status === 202, `status ${r.status}: ${JSON.stringify(r.body)}`);
+  const scan = await waitForScan(r.body.scan.id, cookieA);
   expect(scan.status === "COMPLETED", `scan status ${scan.status}`);
-  expect(scan._count.findings > 0, "no findings (is Moto seeded? run npm run demo:reset)");
+  expect(scan.findings.length > 0, "no findings (is Moto seeded? run npm run demo:reset)");
   scanIds.push(scan.id);
-  const detail = await call(`/api/scans/${scan.id}`, { cookie: cookieA });
-  const rules = [...new Set<string>(detail.body.scan.findings.map((f: { ruleId: string }) => f.ruleId))].sort();
+  const rules = [...new Set<string>(scan.findings.map((f: { ruleId: string }) => f.ruleId))].sort();
   return `score ${scan.score}, ${scan.resourceCount} resources, rules ${rules.join(",")}`;
 });
 
@@ -139,17 +150,23 @@ await step("Live AWS scan (IAM role via AssumeRole) against Moto", async () => {
   const r = await call("/api/scans/live", {
     ...json({ method: "role", roleArn: "arn:aws:iam::123456789012:role/CloudAuditReadOnly", region: "us-east-1" }), cookie: cookieA,
   });
-  expect(r.status === 201 && r.body.scan.status === "COMPLETED", `status ${r.status}: ${JSON.stringify(r.body)}`);
-  scanIds.push(r.body.scan.id);
+  expect(r.status === 202, `status ${r.status}: ${JSON.stringify(r.body)}`);
+  const scan = await waitForScan(r.body.scan.id, cookieA);
+  expect(scan.status === "COMPLETED", `scan status ${scan.status}`);
+  scanIds.push(scan.id);
+  // All regions by default: the SSH rule fires in eu-west-1 too.
+  const sshIds = scan.findings.filter((f: { ruleId: string }) => f.ruleId === "CA-002").length;
+  expect(scan.regions.length > 1 && sshIds >= 2, `regions=${scan.regions.length}, SSH findings=${sshIds}`);
   const conns = await call("/api/connections", { cookie: cookieA });
   expect(conns.body.connections.some((c: { type: string }) => c.type === "ROLE"), "role connection not listed");
-  return `score ${r.body.scan.score}, ${r.body.scan._count.findings} findings`;
+  return `${scan.regions.length} regions, score ${scan.score}, ${scan.findings.length} findings (${sshIds} SSH-open groups)`;
 });
 
 await step("Scan history lists all scans, newest first", async () => {
   const r = await call("/api/scans", { cookie: cookieA });
   expect(r.status === 200, `status ${r.status}`);
   const ids: string[] = r.body.scans.map((s: { id: string }) => s.id);
+  expect(r.body.total === scanIds.length, `total ${r.body.total}`);
   expect(scanIds.every((id) => ids.includes(id)), `history has ${ids.length}, expected ${scanIds.length}`);
   expect(ids[0] === scanIds[scanIds.length - 1], "newest scan is not first");
   return `${ids.length} scans`;
