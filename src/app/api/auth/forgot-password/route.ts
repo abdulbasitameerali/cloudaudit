@@ -4,13 +4,17 @@ import { withErrors } from "@/lib/server/errors";
 import { issueToken } from "@/lib/server/tokens";
 import { passwordResetEmail, sendEmail } from "@/lib/server/email";
 import { forgotPasswordSchema } from "@/lib/validation";
+import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
 
 /**
  * POST /api/auth/forgot-password { email } — always gives the same answer, so it can't be used
  * to find out which emails have accounts.
  */
 export const POST = withErrors(async (req: Request) => {
+  await enforceLimit("forgot:ip", clientIp(req));
   const { email } = forgotPasswordSchema.parse(await req.json().catch(() => ({})));
+  // Applied whether or not the account exists, so the 429 reveals nothing.
+  await enforceLimit("forgot:email", email);
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
   if (user) {
     try {

@@ -9,6 +9,7 @@ import { AwsAuthError, scanAws } from "@/lib/aws/live-scan";
 import { AssumeRoleError, assumeCustomerRole, cloudAuditAccountId } from "@/lib/aws/assume-role";
 import type { AwsCredentials } from "@/lib/aws/config";
 import { computeScore, runRules } from "@/lib/engine";
+import { enforceLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -56,6 +57,7 @@ async function resolveAccess(userId: string, input: LiveScanInput): Promise<{ cr
 export const POST = withErrors(async (req: Request) => {
   // Scanning a real cloud account needs a verified email (config uploads don't).
   const { id: userId } = await requireVerifiedUser();
+  await enforceLimit("scan-live:user", userId);
   const input = liveScanSchema.parse(await req.json().catch(() => ({})));
   const { creds, credentialId, label } = await resolveAccess(userId, input);
 

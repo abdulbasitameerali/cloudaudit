@@ -4,12 +4,14 @@ import { requireUserId } from "@/lib/server/auth";
 import { ApiError, withErrors } from "@/lib/server/errors";
 import { configUploadSchema } from "@/lib/validation";
 import { ConfigParseError, scanConfig } from "@/lib/engine/parse";
+import { enforceLimit } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 
 /** POST /api/scans/config — multipart/form-data with field "file" (.tf or .json, max 2MB). */
 export const POST = withErrors(async (req: Request) => {
   const userId = await requireUserId();
+  await enforceLimit("scan-config:user", userId);
   const form = await req.formData().catch(() => {
     throw new ApiError(400, "BAD_REQUEST", "Expected multipart/form-data");
   });

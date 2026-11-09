@@ -34,6 +34,7 @@ export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
     // Email is how users verify and recover accounts; links must use a fixed, trusted origin.
     if (!env.APP_URL?.startsWith("https://")) problems.push("APP_URL: must be set to the https:// origin of the app in production");
     if (!env.RESEND_API_KEY) problems.push("RESEND_API_KEY: required in production (verification and reset emails)");
+    if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) problems.push("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN: required in production (rate limiting)");
     if (!env.EMAIL_FROM) problems.push("EMAIL_FROM: required in production, e.g. \"CloudAudit <noreply@your-domain>\"");
   }
   if (isProductionDeploy(env) && /^0+$/.test(env.ENCRYPTION_KEY ?? "")) {

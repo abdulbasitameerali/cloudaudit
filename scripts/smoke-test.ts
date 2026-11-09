@@ -1,12 +1,15 @@
 // End-to-end smoke test against a running CloudAudit server.
 // Usage: npm run smoke            (BASE_URL defaults to http://localhost:3000)
 //        BASE_URL=https://... npm run smoke
-// Needs Moto seeded (npm run demo:reset) for the live AWS step.
+// Needs Moto seeded (npm run demo:reset) for the live AWS steps, and the server's dev email outbox
+// readable here (EMAIL_OUTBOX, default ./.data/outbox.jsonl, which docker-compose mounts).
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SAMPLES = join(import.meta.dirname, "..", "samples");
+const OUTBOX = process.env.EMAIL_OUTBOX ?? join(import.meta.dirname, "..", ".data", "outbox.jsonl");
 const results: { step: string; ok: boolean; info: string }[] = [];
 
 async function step(name: string, fn: () => Promise<string>) {
@@ -28,6 +31,7 @@ function expect(cond: unknown, msg: string): asserts cond {
 async function call(path: string, init: RequestInit & { cookie?: string } = {}) {
   const headers = new Headers(init.headers);
   if (init.cookie) headers.set("cookie", init.cookie);
+  headers.set("origin", BASE); // the API rejects state-changing requests without a same-site Origin
   const res = await fetch(BASE + path, { ...init, headers, redirect: "manual" });
   const text = await res.text();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped API JSON, checked by the assertions below
@@ -100,8 +104,25 @@ for (const [file, want] of Object.entries(SAMPLE_EXPECT)) {
   });
 }
 
-await step("Live AWS scan against Moto", async () => {
-  const r = await call("/api/scans/live", { ...json({ accessKeyId: "testing", secretAccessKey: "testing", region: "us-east-1" }), cookie: cookieA });
+await step("Live scan before email verification returns 403", async () => {
+  const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing" }), cookie: cookieA });
+  expect(r.status === 403 && r.body?.error?.code === "EMAIL_NOT_VERIFIED", `status ${r.status}: ${JSON.stringify(r.body)}`);
+  return "";
+});
+
+await step("Verify email with the link from the dev outbox", async () => {
+  expect(existsSync(OUTBOX), `no outbox at ${OUTBOX} (set EMAIL_OUTBOX or EMAIL_DEV_OUTBOX on the server)`);
+  const mail = readFileSync(OUTBOX, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+    .reverse().find((m: { to: string; text: string }) => m.to === userA.email && m.text.includes("/verify-email?token="));
+  expect(mail, `no verification email for ${userA.email}`);
+  const token = new URL(mail.text.match(/https?:\/\/\S+verify-email\S+/)[0]).searchParams.get("token");
+  const r = await call("/api/auth/verify-email", json({ token }));
+  expect(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body)}`);
+  return "";
+});
+
+await step("Live AWS scan (access keys, not saved) against Moto", async () => {
+  const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing", region: "us-east-1" }), cookie: cookieA });
   expect(r.status === 201, `status ${r.status}: ${JSON.stringify(r.body)}`);
   const scan = r.body.scan;
   expect(scan.status === "COMPLETED", `scan status ${scan.status}`);
@@ -110,6 +131,19 @@ await step("Live AWS scan against Moto", async () => {
   const detail = await call(`/api/scans/${scan.id}`, { cookie: cookieA });
   const rules = [...new Set<string>(detail.body.scan.findings.map((f: { ruleId: string }) => f.ruleId))].sort();
   return `score ${scan.score}, ${scan.resourceCount} resources, rules ${rules.join(",")}`;
+});
+
+await step("Live AWS scan (IAM role via AssumeRole) against Moto", async () => {
+  const setup = await call("/api/connections/aws/setup", { cookie: cookieA });
+  if (!setup.body?.enabled) return "skipped: CLOUDAUDIT_AWS_ACCOUNT_ID not set on the server";
+  const r = await call("/api/scans/live", {
+    ...json({ method: "role", roleArn: "arn:aws:iam::123456789012:role/CloudAuditReadOnly", region: "us-east-1" }), cookie: cookieA,
+  });
+  expect(r.status === 201 && r.body.scan.status === "COMPLETED", `status ${r.status}: ${JSON.stringify(r.body)}`);
+  scanIds.push(r.body.scan.id);
+  const conns = await call("/api/connections", { cookie: cookieA });
+  expect(conns.body.connections.some((c: { type: string }) => c.type === "ROLE"), "role connection not listed");
+  return `score ${r.body.scan.score}, ${r.body.scan._count.findings} findings`;
 });
 
 await step("Scan history lists all scans, newest first", async () => {

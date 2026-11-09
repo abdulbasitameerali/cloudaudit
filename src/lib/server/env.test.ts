@@ -13,13 +13,16 @@ describe("assertEnv", () => {
   it("allows AWS_ENDPOINT outside production (Moto in dev / CI)", () =>
     expect(() => assertEnv({ ...base, AWS_ENDPOINT: "http://localhost:5000" })).not.toThrow());
 
-  const prodEmail = { APP_URL: "https://cloudaudit.example", RESEND_API_KEY: "re_test", EMAIL_FROM: "CloudAudit <noreply@cloudaudit.example>" };
+  const prodEmail = {
+    APP_URL: "https://cloudaudit.example", RESEND_API_KEY: "re_test", EMAIL_FROM: "CloudAudit <noreply@cloudaudit.example>",
+    UPSTASH_REDIS_REST_URL: "https://example.upstash.io", UPSTASH_REDIS_REST_TOKEN: "token",
+  };
 
   it("accepts a complete production env", () =>
     expect(() => assertEnv({ ...base, ...prodEmail, VERCEL_ENV: "production" })).not.toThrow());
 
   it("requires https APP_URL and email settings in production", () => {
-    expect(() => assertEnv({ ...base, VERCEL_ENV: "production" })).toThrow(/APP_URL[\s\S]*RESEND_API_KEY[\s\S]*EMAIL_FROM/);
+    expect(() => assertEnv({ ...base, VERCEL_ENV: "production" })).toThrow(/APP_URL[\s\S]*RESEND_API_KEY[\s\S]*UPSTASH[\s\S]*EMAIL_FROM/);
     expect(() => assertEnv({ ...base, ...prodEmail, APP_URL: "http://cloudaudit.example", VERCEL_ENV: "production" })).toThrow(/APP_URL/);
   });
 

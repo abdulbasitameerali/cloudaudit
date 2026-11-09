@@ -6,8 +6,10 @@ import { hashPassword, withSession } from "@/lib/server/user-auth";
 import { issueToken } from "@/lib/server/tokens";
 import { sendEmail, verificationEmail } from "@/lib/server/email";
 import { credentialsSchema } from "@/lib/validation";
+import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
 
 export const POST = withErrors(async (req: Request) => {
+  await enforceLimit("signup:ip", clientIp(req));
   const { email, password } = credentialsSchema.parse(await req.json().catch(() => ({})));
   const passwordHash = await hashPassword(password);
   let user;

@@ -4,12 +4,14 @@ import { ApiError, withErrors } from "@/lib/server/errors";
 import { consumeToken } from "@/lib/server/tokens";
 import { hashPassword, withSession } from "@/lib/server/user-auth";
 import { resetPasswordSchema } from "@/lib/validation";
+import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
 
 /**
  * POST /api/auth/reset-password { token, password } — sets the new password, signs out every
  * existing session (tokenVersion + 1) and signs this browser in.
  */
 export const POST = withErrors(async (req: Request) => {
+  await enforceLimit("token:ip", clientIp(req));
   const { token, password } = resetPasswordSchema.parse(await req.json().catch(() => ({})));
   const userId = await consumeToken(token, "RESET_PASSWORD");
   if (!userId) throw new ApiError(400, "INVALID_TOKEN", "This reset link is invalid or has expired. Request a new one.");

@@ -36,6 +36,15 @@ services:
       JWT_SECRET: dev-only-jwt-secret-change-me-0123456789abcdef
       ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
       AWS_ENDPOINT: http://moto:5000
+      # Role-based live scans against Moto (it doesn't check trust policies). Dev values only.
+      CLOUDAUDIT_AWS_ACCOUNT_ID: "111111111111"
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      APP_URL: http://localhost:3000
+      # No Resend key in dev: emails go to the log and to ./.data/outbox.jsonl (read by npm run smoke).
+      EMAIL_DEV_OUTBOX: /app/.data/outbox.jsonl
+    volumes:
+      - ./.data:/app/.data
 
 volumes:
   pgdata:

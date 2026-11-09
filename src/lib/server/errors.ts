@@ -3,7 +3,14 @@ import { ZodError } from "zod";
 import { assertSameOrigin } from "./csrf";
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string, public details?: unknown) {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details?: unknown,
+    /** Extra response headers, e.g. Retry-After on 429. */
+    public headers?: Record<string, string>,
+  ) {
     super(message);
   }
 }
@@ -15,7 +22,7 @@ export interface ErrorBody {
 /** Converts any thrown value into a consistent JSON error. Never leaks stack traces. */
 export function toErrorResponse(err: unknown): NextResponse<ErrorBody> {
   if (err instanceof ApiError) {
-    return NextResponse.json({ error: { code: err.code, message: err.message, details: err.details } }, { status: err.status });
+    return NextResponse.json({ error: { code: err.code, message: err.message, details: err.details } }, { status: err.status, headers: err.headers });
   }
   if (err instanceof ZodError) {
     return NextResponse.json(
