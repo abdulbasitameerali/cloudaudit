@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { LegalFooterLinks } from "./LegalPage";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button } from "./ui/button";
@@ -83,8 +84,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             {isLogin ? "No account? " : "Have an account? "}
             <Link href={isLogin ? "/signup" : "/login"} className="font-medium text-primary hover:underline">{isLogin ? "Sign up" : "Log in"}</Link>
           </p>
+          {!isLogin && (
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              By creating an account you agree to the <Link href="/terms" className="underline hover:text-foreground">Terms</Link> and <Link href="/privacy" className="underline hover:text-foreground">Privacy Policy</Link>.
+            </p>
+          )}
         </Card>
       </main>
+      <footer className="relative pb-6 text-center text-xs text-muted-foreground">
+        <LegalFooterLinks />
+      </footer>
     </div>
   );
 }

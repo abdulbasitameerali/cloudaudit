@@ -1,6 +1,7 @@
 import { ArrowRight, Cloud, Database, FileCode2, Gauge, Globe, KeyRound, Lock, ShieldAlert, Terminal } from "lucide-react";
 import Link from "next/link";
 import { getUserId } from "@/lib/server/auth";
+import { LegalFooterLinks } from "@/components/LegalPage";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SeverityBadge, type SeverityName } from "@/components/SeverityBadge";
@@ -127,7 +128,10 @@ export default async function Landing() {
         </section>
       </main>
 
-      <footer className="border-t py-6 text-center text-xs text-muted-foreground">CloudAudit · Final Year Project</footer>
+      <footer className="border-t py-6 text-center text-xs text-muted-foreground">
+        <p>CloudAudit · Final Year Project</p>
+        <LegalFooterLinks className="mt-1" />
+      </footer>
     </div>
   );
 }

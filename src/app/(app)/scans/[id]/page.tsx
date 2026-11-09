@@ -7,6 +7,7 @@ import { ScoreGauge } from "@/components/ScoreGauge";
 import { SEVERITIES, SeverityBadge, type SeverityName } from "@/components/SeverityBadge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/misc";
+import { ADVISORY_DISCLAIMER } from "@/components/LegalPage";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +84,10 @@ export default async function ScanResult({ params }: { params: Promise<{ id: str
           </div>
         )}
       </div>
+
+      <footer className="border-t pt-4 text-xs text-muted-foreground">
+        {ADVISORY_DISCLAIMER} See the <Link href="/terms" className="underline hover:text-foreground">Terms of Service</Link>.
+      </footer>
     </div>
   );
 }
