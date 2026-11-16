@@ -5,7 +5,7 @@ import { isProductionDeploy } from "./env";
 
 /**
  * Rate limits for abuse-prone endpoints. Production uses Upstash Redis (shared across all
- * serverless instances); without UPSTASH_* env (local dev, tests) a per-process memory store is used.
+ * serverless instances); without UPSTASH_* env (local dev, tests, simple mode) a per-process memory store is used.
  */
 export const LIMITS = {
   "login:ip": { limit: 20, windowSec: 10 * 60 },
@@ -64,8 +64,11 @@ let backend: Backend | undefined;
 function getBackend(): Backend {
   if (backend) return backend;
   if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) backend = upstashBackend();
-  else if (isProductionDeploy()) throw new Error("UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required in production");
-  else backend = memoryBackend();
+  else {
+    // Simple mode: limits are per serverless instance, so weaker than Upstash, but still slow down abuse.
+    if (isProductionDeploy()) console.warn("[rate-limit] UPSTASH_* not set: using per-instance memory limits");
+    backend = memoryBackend();
+  }
   return backend;
 }
 

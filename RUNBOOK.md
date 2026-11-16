@@ -14,6 +14,14 @@ How to deploy, operate and recover CloudAudit in production (Vercel + Neon + Ups
 | AWS (CloudAudit's own account) | `sts:AssumeRole` into customer roles | `CLOUDAUDIT_AWS_ACCOUNT_ID`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
 | App secrets | Sessions, encryption | `JWT_SECRET`, `ENCRYPTION_KEY`, `ENCRYPTION_KEY_ID`, `ENCRYPTION_KEYS_OLD` |
 
+**Simple mode.** Only `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `APP_URL`, `JWT_SECRET` and `ENCRYPTION_KEY` (+ `ENCRYPTION_KEY_ID`) are required. Upstash, QStash, Resend and `CRON_SECRET` are optional; add each when ready and redeploy:
+- No Resend: new accounts start verified, and "Forgot password" returns "not available". Nothing is emailed or logged.
+- No Upstash: rate limits are per serverless instance (weaker).
+- No QStash: live scans run inside the request function after the 202 (limit `maxDuration` 60 s, no redelivery). Fine for small accounts.
+- No `CRON_SECRET`: the daily retention job is rejected (401), so old scans aren't deleted.
+
+A half-configured service (e.g. `RESEND_API_KEY` without `EMAIL_FROM`) is rejected at boot.
+
 The app **refuses to start in production** if any required variable is missing or unsafe (`src/lib/server/env.ts`), and it never accepts `AWS_ENDPOINT` there. A failed boot shows the list of problems in the Vercel function logs. The values themselves are never printed.
 
 CloudAudit's own AWS IAM user must have only this policy:

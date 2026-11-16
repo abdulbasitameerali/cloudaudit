@@ -13,6 +13,8 @@ import { createLiveScan, sealCredentials, type JobAuth } from "@/lib/jobs/scan-j
 import { enqueueScanParts } from "@/lib/jobs/queue";
 
 export const runtime = "nodejs";
+// Without QStash (simple mode) the scan parts run in this function after the 202 response.
+export const maxDuration = 60;
 
 const AUTH_REJECTED = ["InvalidClientTokenId", "SignatureDoesNotMatch", "InvalidAccessKeyId", "UnrecognizedClientException", "ExpiredToken", "AuthFailure"];
 

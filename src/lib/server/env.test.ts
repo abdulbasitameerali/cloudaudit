@@ -21,8 +21,18 @@ describe("assertEnv", () => {
   it("accepts a complete production env", () =>
     expect(() => assertEnv({ ...base, ...prodEmail, VERCEL_ENV: "production" })).not.toThrow());
 
-  it("requires https APP_URL and email settings in production", () => {
-    expect(() => assertEnv({ ...base, VERCEL_ENV: "production" })).toThrow(/APP_URL[\s\S]*RESEND_API_KEY[\s\S]*UPSTASH[\s\S]*EMAIL_FROM/);
+  it("accepts simple mode in production (no Resend, Upstash, QStash or cron)", () =>
+    expect(() => assertEnv({ ...base, APP_URL: "https://cloudaudit.example", VERCEL_ENV: "production" })).not.toThrow());
+
+  it("rejects half-configured optional services", () => {
+    expect(() => assertEnv({ ...base, RESEND_API_KEY: "re_x" })).toThrow(/EMAIL_FROM/);
+    expect(() => assertEnv({ ...base, UPSTASH_REDIS_REST_URL: "https://x.upstash.io" })).toThrow(/UPSTASH/);
+    expect(() => assertEnv({ ...base, QSTASH_TOKEN: "q" })).toThrow(/QSTASH/);
+    expect(() => assertEnv({ ...base, CRON_SECRET: "short" })).toThrow(/CRON_SECRET/);
+  });
+
+  it("requires https APP_URL in production", () => {
+    expect(() => assertEnv({ ...base, VERCEL_ENV: "production" })).toThrow(/APP_URL/);
     expect(() => assertEnv({ ...base, ...prodEmail, APP_URL: "http://cloudaudit.example", VERCEL_ENV: "production" })).toThrow(/APP_URL/);
   });
 

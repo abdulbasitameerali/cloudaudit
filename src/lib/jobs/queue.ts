@@ -1,7 +1,6 @@
 import { after } from "next/server";
 import { Client } from "@upstash/qstash";
 import { appUrl } from "../server/email";
-import { isProductionDeploy } from "../server/env";
 import { MAX_ATTEMPTS, runScanPart, type ScanPartJob } from "./scan-jobs";
 
 export const WORKER_PATH = "/api/jobs/scan-part";
@@ -9,7 +8,9 @@ export const WORKER_PATH = "/api/jobs/scan-part";
 /**
  * Enqueues scan parts.
  * - With QSTASH_TOKEN (production): each part is an HTTP job QStash delivers to WORKER_PATH, with retries.
- * - Without it (local dev / Docker): parts run in this process after the response is sent (next/server `after`).
+ * - Without it (local dev, Docker, simple mode): parts run in this process after the response is sent
+ *   (next/server `after`), within the live-scan route's maxDuration. No redelivery if the instance dies;
+ *   the scan is then closed as timed out after 15 minutes.
  * Must be called while handling a request.
  */
 export async function enqueueScanParts(jobs: ScanPartJob[]): Promise<void> {
@@ -21,7 +22,6 @@ export async function enqueueScanParts(jobs: ScanPartJob[]): Promise<void> {
     await Promise.all(jobs.map((body) => client.publishJSON({ url, body, retries: MAX_ATTEMPTS - 1 })));
     return;
   }
-  if (isProductionDeploy()) throw new Error("QSTASH_TOKEN is required in production");
   after(() => runLocally(jobs));
 }
 

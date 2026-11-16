@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
-import { withErrors } from "@/lib/server/errors";
+import { ApiError, withErrors } from "@/lib/server/errors";
 import { issueToken } from "@/lib/server/tokens";
 import { passwordResetEmail, sendEmail } from "@/lib/server/email";
+import { emailEnabled } from "@/lib/server/env";
 import { forgotPasswordSchema } from "@/lib/validation";
 import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
 
@@ -11,6 +12,8 @@ import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
  * to find out which emails have accounts.
  */
 export const POST = withErrors(async (req: Request) => {
+  // Simple mode: no email provider, so there's no way to deliver a reset link. Same answer for every email.
+  if (!emailEnabled()) throw new ApiError(503, "EMAIL_DISABLED", "Password reset by email isn't available on this server yet.");
   await enforceLimit("forgot:ip", clientIp(req));
   const { email } = forgotPasswordSchema.parse(await req.json().catch(() => ({})));
   // Applied whether or not the account exists, so the 429 reveals nothing.

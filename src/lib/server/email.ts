@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { isProductionDeploy } from "./env";
+import { emailEnabled, isProductionDeploy } from "./env";
 
 export interface EmailMessage {
   to: string;
@@ -12,12 +12,17 @@ export interface EmailMessage {
 /**
  * Sends an email through Resend's REST API when RESEND_API_KEY is set.
  * Without it (local dev / tests) the message is logged, and also appended as one JSON line to
- * EMAIL_DEV_OUTBOX if set, so automated tests can read the links. Production requires Resend.
+ * EMAIL_DEV_OUTBOX if set, so automated tests can read the links.
+ * In production without Resend ("simple mode") nothing is sent and nothing is logged: the message
+ * holds a single-use token that must never reach the logs.
  */
 export async function sendEmail(msg: EmailMessage): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    if (isProductionDeploy()) throw new Error("RESEND_API_KEY is required in production");
+    if (!emailEnabled()) {
+      console.warn(`[email] not sent ("${msg.subject}"): RESEND_API_KEY is not set`);
+      return;
+    }
     console.info(`[email:dev] to=${msg.to} subject="${msg.subject}"\n${msg.text}`);
     const outbox = process.env.EMAIL_DEV_OUTBOX;
     if (outbox) {

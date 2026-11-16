@@ -18,6 +18,11 @@ const schema = z
   })
   .passthrough();
 
+/** True when verification and reset emails can be sent (Resend configured), or outside production (dev outbox). */
+export function emailEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!env.RESEND_API_KEY || !isProductionDeploy(env);
+}
+
 /**
  * Validates server env. Throws one error listing every problem, so a bad deploy fails at boot
  * instead of on the first request. Never includes secret values in the message.
@@ -31,14 +36,15 @@ export function assertEnv(env: NodeJS.ProcessEnv = process.env): void {
     problems.push("AWS_ENDPOINT: must not be set in production (it redirects every AWS call, e.g. to Moto)");
   }
   if (isProductionDeploy(env)) {
-    // Email is how users verify and recover accounts; links must use a fixed, trusted origin.
+    // Links in emails and job callbacks must use a fixed, trusted origin.
     if (!env.APP_URL?.startsWith("https://")) problems.push("APP_URL: must be set to the https:// origin of the app in production");
-    if (!env.RESEND_API_KEY) problems.push("RESEND_API_KEY: required in production (verification and reset emails)");
-    if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) problems.push("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN: required in production (rate limiting)");
-    if (!env.QSTASH_TOKEN || !env.QSTASH_CURRENT_SIGNING_KEY || !env.QSTASH_NEXT_SIGNING_KEY) problems.push("QSTASH_TOKEN / QSTASH_CURRENT_SIGNING_KEY / QSTASH_NEXT_SIGNING_KEY: required in production (background scan jobs)");
-    if (!env.CRON_SECRET || env.CRON_SECRET.length < 16) problems.push("CRON_SECRET: required in production (16+ chars), protects the retention job");
-    if (!env.EMAIL_FROM) problems.push("EMAIL_FROM: required in production, e.g. \"CloudAudit <noreply@your-domain>\"");
   }
+  // Optional services ("simple mode" runs without them, see RUNBOOK). If one is configured, it must be complete.
+  if (env.RESEND_API_KEY && !env.EMAIL_FROM) problems.push("EMAIL_FROM: required when RESEND_API_KEY is set, e.g. \"CloudAudit <noreply@your-domain>\"");
+  if (!!env.UPSTASH_REDIS_REST_URL !== !!env.UPSTASH_REDIS_REST_TOKEN) problems.push("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN: set both or neither");
+  const qstash = [env.QSTASH_TOKEN, env.QSTASH_CURRENT_SIGNING_KEY, env.QSTASH_NEXT_SIGNING_KEY].filter(Boolean).length;
+  if (qstash !== 0 && qstash !== 3) problems.push("QSTASH_TOKEN / QSTASH_CURRENT_SIGNING_KEY / QSTASH_NEXT_SIGNING_KEY: set all three or none");
+  if (env.CRON_SECRET && env.CRON_SECRET.length < 16) problems.push("CRON_SECRET: must be at least 16 characters");
   if (isProductionDeploy(env) && /^0+$/.test(env.ENCRYPTION_KEY ?? "")) {
     problems.push("ENCRYPTION_KEY: the dev placeholder key must not be used in production");
   }
