@@ -39,6 +39,7 @@ Migrations must be backward-compatible with the previous release: add columns as
   ```
   On Vercel, use the build command `npm run db:deploy && npm run build`.
 - **Project:** `cloudaudit` (`withered-frost-66510337`), AWS US East (N. Virginia), in org `org-weathered-morning-19404449`. Console: https://console.neon.tech/app/projects/withered-frost-66510337/
+- **Branches:** `main` is production (Vercel uses it). `dev` (`br-royal-fog-bcs0ejuz`) is for local development: the local `.env` and `.neon` point at it, so test accounts and scans never touch production data. Run `npm run db:deploy` on both branches when adding migrations (locally for `dev`; the Vercel build does `main`). To start `dev` over from production's schema and data, use **Reset from parent** on the branch in the Neon console.
 - **Backups:** Neon keeps point-in-time restore history (the free tier keeps a short window; check the current limit in the Neon console). Nothing to schedule.
 
 ### Restore after data loss or a bad migration
