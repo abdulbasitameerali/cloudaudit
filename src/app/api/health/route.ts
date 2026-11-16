@@ -4,7 +4,9 @@ import pkg from "../../../../package.json";
 
 export const dynamic = "force-dynamic";
 
-const DB_TIMEOUT_MS = 2000;
+// Generous on purpose: a cold serverless start plus Neon waking from scale-to-zero can take ~2s,
+// and an uptime monitor shouldn't report that as an outage.
+const DB_TIMEOUT_MS = 5000;
 
 /** Public liveness check for uptime monitors. No auth, no rate limit, no secrets. */
 export async function GET() {

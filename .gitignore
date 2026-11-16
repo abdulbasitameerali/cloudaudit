@@ -44,3 +44,4 @@ DEMO_CREDENTIALS.md
 
 # dev email outbox and other local runtime data
 .data/
+.neon

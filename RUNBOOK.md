@@ -7,7 +7,7 @@ How to deploy, operate and recover CloudAudit in production (Vercel + Neon + Ups
 | Service | Used for | Env vars |
 |---|---|---|
 | Vercel | Hosting, cron (`vercel.json`) | `APP_URL`, `CRON_SECRET` |
-| Neon Postgres | Database | `DATABASE_URL` (pooled), direct URL for migrations (see §3) |
+| Neon Postgres | Database | `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct, for migrations; see §3) |
 | Upstash Redis | Rate limiting | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` |
 | Upstash QStash | Background scan jobs | `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` |
 | Resend | Verification and reset emails | `RESEND_API_KEY`, `EMAIL_FROM` |
@@ -25,7 +25,7 @@ CloudAudit's own AWS IAM user must have only this policy:
 ## 2. Deploy
 
 1. Push to `main`. CI runs lint, typecheck, unit tests, build, then Moto + Postgres integration tests.
-2. Vercel builds the commit. **Migrations run before the new code takes traffic:** the Vercel build command is `npx prisma migrate deploy && npm run build`, using the direct (non-pooled) database URL (§3).
+2. Vercel builds the commit. **Migrations run before the new code takes traffic:** the Vercel build command is `npm run db:deploy && npm run build`. `db:deploy` uses the direct database URL (§3).
 3. After deploy, check `GET /api/health` (once monitoring is set up) and run one config scan with a sample file.
 
 Migrations must be backward-compatible with the previous release: add columns as nullable or with defaults, and only drop them in a later release.
@@ -33,11 +33,12 @@ Migrations must be backward-compatible with the previous release: add columns as
 ## 3. Database (Neon)
 
 - **Connection pooling:** on Vercel, every function instance opens connections, so use Neon's **pooled** connection string (host contains `-pooler`) as `DATABASE_URL` for the app.
-- **Migrations:** `prisma migrate deploy` needs a **direct** connection. Run it with the direct string:
+- **Migrations:** `prisma migrate deploy` needs a **direct** connection (the pooler can't run them). `npm run db:deploy` uses `DATABASE_URL_UNPOOLED` when it's set and falls back to `DATABASE_URL`. `neon init` and Vercel's Neon integration both provide `DATABASE_URL_UNPOOLED`, so locally just run:
   ```bash
-  DATABASE_URL="<neon direct url>" npx prisma migrate deploy
+  npm run db:deploy
   ```
-  On Vercel, store the direct string as `DIRECT_DATABASE_URL` and use the build command `DATABASE_URL=$DIRECT_DATABASE_URL npx prisma migrate deploy && npm run build`.
+  On Vercel, use the build command `npm run db:deploy && npm run build`.
+- **Project:** `cloudaudit` (`withered-frost-66510337`), AWS US East (N. Virginia), in org `org-weathered-morning-19404449`. Console: https://console.neon.tech/app/projects/withered-frost-66510337/
 - **Backups:** Neon keeps point-in-time restore history (the free tier keeps a short window; check the current limit in the Neon console). Nothing to schedule.
 
 ### Restore after data loss or a bad migration
