@@ -3,7 +3,10 @@
 Zero-cost cloud misconfiguration scanner for students and startups (FYP).
 
 - **Config scan:** upload AWS Terraform (`.tf`), a GCP Cloud Asset Inventory export or an Azure ARM template (`.json`).
-- **Live AWS scan:** enter read-only AWS keys. Only List/Get/Describe APIs are called, and keys are stored encrypted with AES-256-GCM.
+- **Live AWS scan:** a read-only IAM role (or keys). Only List/Get/Describe APIs are called; saved keys are encrypted with AES-256-GCM.
+- **Live Google Cloud scan:** a service-account key with Viewer + Security Reviewer. Storage, Compute firewalls and disks, Cloud SQL, project IAM.
+- **Live Azure scan:** a service principal with Reader. Storage accounts, NSGs, Azure SQL, PostgreSQL/MySQL flexible servers, every subscription it can read.
+- **Linux server scan (SSH):** key login as a non-root user, host key confirmed on first connect, fixed read-only commands. Checks SSH settings, exposed services, host firewall, extra root accounts, `/etc/shadow` permissions and pending security updates (rules CA-011 to CA-017).
 
 ## Run everything with Docker
 
@@ -38,7 +41,7 @@ In `.env`, set `DATABASE_URL=postgresql://cloudaudit:cloudaudit@localhost:5432/c
 | Command | What it runs |
 |---|---|
 | `npm test` | Unit tests: the 10 rules on `/samples`, AES-GCM, and a read-only guard on the scanner |
-| `npm run test:integration` | Live AWS scanner against Moto. Resets and seeds Moto first, then asserts the expected findings. Needs Moto on `AWS_ENDPOINT` (default `http://localhost:5000`) |
+| `npm run test:integration` | Live AWS scanner against Moto (resets and seeds it first), the SSH scanner against a deliberately misconfigured sshd, and scan jobs against Postgres. Needs Moto on `AWS_ENDPOINT` (default `http://localhost:5000`) and `docker compose --profile test up -d --build sshd-test`; the SSH and database tests are skipped when those aren't available |
 
 `AWS_ENDPOINT` is for local development only. When it is set, every AWS SDK client uses it, and S3 uses path-style URLs (`forcePathStyle: true`).
 
