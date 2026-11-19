@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/input";
-import { LiveScanForm } from "@/components/LiveScanForm";
+import { LiveScanPanel } from "@/components/LiveScanPanel";
 import { PageHeader } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, errMsg, fieldErrors } from "@/components/ui/utils";
@@ -90,12 +90,12 @@ export default function NewScan() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="New scan" description="Scan an infrastructure config file or a live AWS account." />
+      <PageHeader title="New scan" description="Scan an infrastructure config file, or a live AWS, Google Cloud, Azure or Linux server." />
 
       <Tabs defaultValue="config">
         <TabsList className="grid w-full grid-cols-2 sm:w-96">
           <TabsTrigger value="config"><FileCode2 /> Config upload</TabsTrigger>
-          <TabsTrigger value="live"><CloudCog /> Live AWS</TabsTrigger>
+          <TabsTrigger value="live"><CloudCog /> Live scan</TabsTrigger>
         </TabsList>
 
         <TabsContent value="config">
@@ -161,7 +161,7 @@ export default function NewScan() {
 
         <TabsContent value="live">
           <Card className="p-5 sm:p-6">
-            <LiveScanForm
+            <LiveScanPanel
               busy={busy}
               errors={liveErrors}
               onSubmit={(body) => {
