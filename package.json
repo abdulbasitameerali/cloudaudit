@@ -22,6 +22,7 @@
     "@aws-sdk/client-rds": "^3.1163.0",
     "@aws-sdk/client-s3": "^3.1163.0",
     "@aws-sdk/client-sts": "^3.1164.0",
+    "@azure/identity": "^4.14.1",
     "@cdktf/hcl2json": "^0.21.0",
     "@prisma/client": "^6.19.3",
     "@radix-ui/react-dropdown-menu": "^2.2.1",

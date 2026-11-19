@@ -31,5 +31,29 @@ gcloud iam service-accounts keys create cloudaudit-key.json \\
   ],
 };
 
+export const AZURE: ProviderDef = {
+  id: "azure",
+  name: "Azure",
+  scope: "Storage accounts, network security groups, Azure SQL and PostgreSQL/MySQL flexible servers, in every subscription it can read.",
+  guide: (
+    <ol className="space-y-3">
+      <li>
+        <span className="font-semibold">1. Create a read-only service principal</span> in Azure Cloud Shell (replace <code>SUBSCRIPTION_ID</code>; repeat <code>--scopes</code> for more subscriptions):
+        <Cmd>{`az ad sp create-for-rbac --name cloudaudit-reader \\
+  --role Reader --scopes /subscriptions/SUBSCRIPTION_ID`}</Cmd>
+      </li>
+      <li>
+        <span className="font-semibold">2. Copy the output</span> into the fields below: <code>tenant</code> → Tenant ID, <code>appId</code> → Client ID, <code>password</code> → Client secret.
+        The secret is stored encrypted (AES-256-GCM). Delete the app registration in Microsoft Entra ID to revoke access.
+      </li>
+    </ol>
+  ),
+  fields: [
+    { name: "tenantId", label: "Tenant ID", placeholder: "00000000-0000-0000-0000-000000000000" },
+    { name: "clientId", label: "Client ID (appId)", placeholder: "00000000-0000-0000-0000-000000000000" },
+    { name: "clientSecret", label: "Client secret (password)", type: "password" },
+  ],
+};
+
 /** Providers that scan through saved connections, in picker order (AWS has its own form). */
-export const CONNECTION_PROVIDERS: ProviderDef[] = [GCP];
+export const CONNECTION_PROVIDERS: ProviderDef[] = [GCP, AZURE];
