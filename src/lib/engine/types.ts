@@ -1,4 +1,5 @@
-export type Provider = "aws" | "gcp" | "azure";
+/** `ssh` is a single Linux server scanned over SSH. */
+export type Provider = "aws" | "gcp" | "azure" | "ssh";
 export type Severity = "critical" | "high" | "medium" | "low";
 
 interface Base {
@@ -56,7 +57,24 @@ export interface IamPolicy extends Base {
   statements: PolicyStatement[];
 }
 
-export type Resource = StorageBucket | Firewall | Database | Disk | IamUser | IamPolicy;
+/** A Linux server scanned over SSH. A field is undefined when it couldn't be read (e.g. needs root). */
+export interface Host extends Base {
+  kind: "host";
+  /** PermitRootLogin yes */
+  rootLogin?: boolean;
+  passwordAuth?: boolean;
+  /** TCP ports listening on every interface (0.0.0.0 / ::). */
+  publicPorts?: number[];
+  firewallActive?: boolean;
+  /** Accounts other than root with UID 0. */
+  extraUid0Users?: string[];
+  /** Octal permissions of /etc/shadow, e.g. "640". */
+  shadowMode?: string;
+  pendingSecurityUpdates?: number;
+  os?: string;
+}
+
+export type Resource = StorageBucket | Firewall | Database | Disk | IamUser | IamPolicy | Host;
 
 export interface Finding {
   ruleId: string;

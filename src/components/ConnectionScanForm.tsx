@@ -67,7 +67,7 @@ export function ConnectionScanForm({ provider, busy, onScan }: { provider: Provi
     const res = await fetch(`/api/connections/${provider.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) : null;
     setSaving(false);
-    if (res?.status === 409 && body?.error?.code === "CONFIRM_REQUIRED") return setConfirm(body.error.confirm as Confirm);
+    if (res?.status === 409 && body?.error?.code === "CONFIRM_REQUIRED") return setConfirm(body.error.details.confirm as Confirm);
     if (!res?.ok) {
       setErrors(fieldErrors(body));
       return toast.error(errMsg(body, res ? "Could not connect" : "Network error, please try again"));

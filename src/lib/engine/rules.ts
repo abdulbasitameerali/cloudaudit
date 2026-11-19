@@ -91,7 +91,68 @@ export const rootAccessKeys: Rule = (r) =>
         "Delete the root access keys and use IAM users or roles for programmatic access.")
     : null;
 
+/* ---- Linux servers (SSH scan) ---- */
+
+/** Services that should never listen on every interface of an internet-facing server. */
+export const RISKY_PORTS: Record<number, string> = {
+  21: "FTP", 23: "Telnet", 2375: "Docker API (no TLS)", 3306: "MySQL", 5432: "PostgreSQL", 5984: "CouchDB",
+  6379: "Redis", 9200: "Elasticsearch", 11211: "Memcached", 27017: "MongoDB",
+};
+
+export const sshRootLogin: Rule = (r) =>
+  r.kind === "host" && r.rootLogin === true
+    ? finding(r, "CA-011", "SSH allows root login", "high",
+        "PermitRootLogin is yes: attackers can try passwords or keys directly against the most powerful account.",
+        "Set PermitRootLogin no in /etc/ssh/sshd_config, log in as a normal user and use sudo, then reload sshd.")
+    : null;
+
+export const sshPasswordAuth: Rule = (r) =>
+  r.kind === "host" && r.passwordAuth === true
+    ? finding(r, "CA-012", "SSH password authentication is enabled", "medium",
+        "Passwords can be brute-forced over the internet; SSH keys can't.",
+        "Set PasswordAuthentication no (and KbdInteractiveAuthentication no) after confirming key login works, then reload sshd.")
+    : null;
+
+export const riskyServiceExposed: Rule = (r) => {
+  if (r.kind !== "host") return null;
+  const exposed = (r.publicPorts ?? []).filter((p) => p in RISKY_PORTS);
+  return exposed.length
+    ? finding(r, "CA-013", `${exposed.map((p) => `${RISKY_PORTS[p]} (${p})`).join(", ")} listening on all interfaces`, "high",
+        "These services listen on every network interface, so they're reachable from outside unless a firewall blocks them. Databases and caches are a common target.",
+        "Bind the service to 127.0.0.1 or a private interface (e.g. bind-address / bind in its config), and block the port in the host and cloud firewalls.")
+    : null;
+};
+
+export const noHostFirewall: Rule = (r) =>
+  r.kind === "host" && r.firewallActive === false
+    ? finding(r, "CA-014", "No host firewall is active", "medium",
+        "ufw / firewalld is installed but not running, so every listening service is reachable from the network.",
+        "Enable it with a default-deny inbound policy and allow only the ports you need (e.g. ufw allow OpenSSH && ufw enable).")
+    : null;
+
+export const extraRootAccounts: Rule = (r) =>
+  r.kind === "host" && (r.extraUid0Users?.length ?? 0) > 0
+    ? finding(r, "CA-015", `Extra accounts with root privileges: ${r.extraUid0Users!.join(", ")}`, "critical",
+        "Accounts other than root have UID 0, so they are root. This is a common backdoor.",
+        "Investigate who created them, then delete them or give them a normal UID; use sudo for admin access.")
+    : null;
+
+export const shadowReadable: Rule = (r) =>
+  r.kind === "host" && r.shadowMode !== undefined && (parseInt(r.shadowMode.slice(-1), 8) & 4) === 4
+    ? finding(r, "CA-016", "/etc/shadow is readable by every user", "high",
+        "Any local user can read the password hashes and crack them offline.",
+        "Run chmod 640 /etc/shadow (or 600) and chown root:shadow /etc/shadow.")
+    : null;
+
+export const pendingSecurityUpdates: Rule = (r) =>
+  r.kind === "host" && (r.pendingSecurityUpdates ?? 0) > 0
+    ? finding(r, "CA-017", `${r.pendingSecurityUpdates} security update${r.pendingSecurityUpdates === 1 ? "" : "s"} pending`, "low",
+        "Known vulnerabilities have fixes that aren't installed yet.",
+        "Install them (apt upgrade / dnf upgrade --security) and turn on unattended security updates.")
+    : null;
+
 export const RULES: Rule[] = [
   publicBucket, sshOpen, rdpOpen, publicDatabase, unencryptedDatabase,
   unencryptedDisk, bucketNoVersioning, userWithoutMfa, adminPolicy, rootAccessKeys,
+  sshRootLogin, sshPasswordAuth, riskyServiceExposed, noHostFirewall, extraRootAccounts, shadowReadable, pendingSecurityUpdates,
 ];

@@ -1,7 +1,7 @@
 import type { Provider, Resource } from "../engine/types";
 
 /** Every live-scanned provider. `ssh` is a single Linux server reached over SSH. */
-export type LiveProvider = Provider | "ssh";
+export type LiveProvider = Provider;
 
 export interface LiveScanOutput {
   resources: Resource[];

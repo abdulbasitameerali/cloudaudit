@@ -1,6 +1,7 @@
 import { awsScanner } from "../aws/scanner";
 import { gcpScanner } from "../gcp/live-scan";
 import { azureScanner } from "../azure/live-scan";
+import { sshScanner } from "../ssh/live-scan";
 import type { LiveProvider, ProviderScanner } from "./types";
 
 /** Live scanners by provider. A provider missing here can't be live-scanned. */
@@ -8,6 +9,7 @@ const SCANNERS: Partial<Record<LiveProvider, ProviderScanner>> = {
   aws: awsScanner,
   gcp: gcpScanner,
   azure: azureScanner,
+  ssh: sshScanner,
 };
 
 export function scannerFor(provider: LiveProvider): ProviderScanner {

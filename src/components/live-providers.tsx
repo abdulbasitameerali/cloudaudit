@@ -55,5 +55,35 @@ export const AZURE: ProviderDef = {
   ],
 };
 
+export const SSH: ProviderDef = {
+  id: "ssh",
+  name: "Linux server",
+  scope: "SSH settings, services listening on all interfaces, host firewall, root-level accounts, /etc/shadow permissions and pending security updates. Fixed commands only; nothing is changed.",
+  guide: (
+    <ol className="space-y-3">
+      <li>
+        <span className="font-semibold">1. Create a dedicated, non-root user</span> on the server with its own key (run as root; no sudo rights needed):
+        <Cmd>{`useradd -m -s /bin/bash cloudaudit
+mkdir -p ~cloudaudit/.ssh && ssh-keygen -t ed25519 -N "" -f /tmp/cloudaudit -C cloudaudit
+cat /tmp/cloudaudit.pub >> ~cloudaudit/.ssh/authorized_keys
+chown -R cloudaudit: ~cloudaudit/.ssh && chmod 700 ~cloudaudit/.ssh
+cat /tmp/cloudaudit && rm /tmp/cloudaudit /tmp/cloudaudit.pub   # copy the private key shown`}</Cmd>
+      </li>
+      <li>
+        <span className="font-semibold">2. Enter the server and paste the private key.</span> CloudAudit shows the server&apos;s host key fingerprint for you to confirm, the same way
+        <code> ssh</code> does on first connect. The key is stored encrypted (AES-256-GCM). Remove the line from <code>authorized_keys</code> to revoke access.
+        The server must be reachable from the internet on its SSH port.
+      </li>
+    </ol>
+  ),
+  fields: [
+    { name: "host", label: "Hostname or public IP", placeholder: "203.0.113.10 or server.example.com" },
+    { name: "port", label: "SSH port", type: "number", defaultValue: "22" },
+    { name: "username", label: "User", defaultValue: "cloudaudit" },
+    { name: "privateKey", label: "Private key", type: "textarea", placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----", fileAccept: "*" },
+    { name: "passphrase", label: "Key passphrase (if any)", type: "password" },
+  ],
+};
+
 /** Providers that scan through saved connections, in picker order (AWS has its own form). */
-export const CONNECTION_PROVIDERS: ProviderDef[] = [GCP, AZURE];
+export const CONNECTION_PROVIDERS: ProviderDef[] = [GCP, AZURE, SSH];

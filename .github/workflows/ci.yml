@@ -76,7 +76,13 @@ jobs:
       - name: Apply database migrations
         run: npx prisma migrate deploy
 
-      - name: Integration tests (live AWS scanner against Moto, scan jobs against Postgres)
+      - name: Start the test SSH server (deliberately misconfigured, see tests/ssh)
+        run: |
+          docker compose --profile test up -d --build sshd-test
+          for i in $(seq 1 30); do [ -f .data/ssh-test/id_ed25519 ] && break; sleep 1; done
+          test -f .data/ssh-test/id_ed25519
+
+      - name: Integration tests (AWS scanner against Moto, SSH scanner against sshd, scan jobs against Postgres)
         run: npm run test:integration
 
       - name: Dependency audit (high and critical only)

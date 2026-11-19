@@ -16,12 +16,13 @@ export default function PrivacyPage() {
           <li><strong>Account data:</strong> your email address and a bcrypt hash of your password. We never store your password in plain text.</li>
           <li><strong>Scan results:</strong> findings, the security score, resource identifiers and the name of the file you scanned.</li>
           <li><strong>AWS connection details (live scans only):</strong> either an IAM role ARN and ExternalId, or AWS access keys encrypted with AES-256-GCM before they are saved.</li>
+          <li><strong>Google Cloud, Azure and server connection details (live scans only):</strong> a service-account key, a service-principal secret, or an SSH private key, each encrypted with AES-256-GCM before it is saved, plus a display label (project, subscription or user@host) and, for servers, the host key fingerprint you confirmed.</li>
         </ul>
       </LegalSection>
 
       <LegalSection title="3. What we do not store">
         <p><strong>Uploaded configuration files are parsed in memory and are not stored.</strong> Only the resulting findings and the file name are kept.</p>
-        <p>Live AWS scans only call read APIs (List, Get and Describe operations). We do not copy the contents of your storage buckets, databases or other resources.</p>
+        <p>Live cloud scans only call read APIs (for AWS: List, Get and Describe operations). Server scans run a fixed list of read-only commands. We do not copy the contents of your storage buckets, databases, files or other resources; only the settings needed for the checks are read, and only the findings are stored.</p>
       </LegalSection>
 
       <LegalSection title="4. Why we use it">
@@ -51,8 +52,8 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="7. Retention and deletion">
-        <p>We keep your data for as long as your account exists. You can delete your account at any time from <Link href="/settings" className="text-primary hover:underline">Settings</Link>; this permanently deletes your account, scan results and stored AWS connection details. Limited copies may remain in provider backups or logs for [retention period] before they are overwritten.</p>
-        <p>If you used access keys for live scans, we recommend also deactivating them in AWS; if you used an IAM role, delete the role or its trust policy.</p>
+        <p>We keep your data for as long as your account exists. You can delete your account at any time from <Link href="/settings" className="text-primary hover:underline">Settings</Link>; this permanently deletes your account, scan results and stored connection details. Limited copies may remain in provider backups or logs for [retention period] before they are overwritten.</p>
+        <p>We recommend also revoking access at the source: deactivate AWS access keys or delete the IAM role, delete the Google Cloud service-account key, delete the Azure app registration, and remove CloudAudit&apos;s key from the server&apos;s <code>authorized_keys</code>.</p>
       </LegalSection>
 
       <LegalSection title="8. Your rights">
@@ -60,7 +61,7 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="9. Security">
-        <p>Passwords are hashed with bcrypt, stored AWS keys are encrypted with AES-256-GCM, and traffic is served over HTTPS. No system is perfectly secure, so please use a unique password and least-privilege, read-only AWS access.</p>
+        <p>Passwords are hashed with bcrypt, stored keys are encrypted with AES-256-GCM, and traffic is served over HTTPS. No system is perfectly secure, so please use a unique password and least-privilege, read-only access.</p>
       </LegalSection>
 
       <LegalSection title="10. Changes">

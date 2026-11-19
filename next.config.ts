@@ -31,7 +31,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // @cdktf/hcl2json ships a Go WASM bridge that must be loaded by Node, not bundled by webpack.
-  serverExternalPackages: ["@cdktf/hcl2json"],
+  // ssh2 has an optional native addon; keep it out of the bundle.
+  serverExternalPackages: ["@cdktf/hcl2json", "ssh2"],
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
