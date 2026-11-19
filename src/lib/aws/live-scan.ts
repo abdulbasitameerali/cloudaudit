@@ -24,17 +24,14 @@ import {
 } from "@aws-sdk/client-iam";
 import type { FirewallRule, PolicyStatement, Resource } from "../engine/types";
 import { clientConfig, s3Config, type AwsCredentials } from "./config";
+import { RetryableScanError, ScanAuthError, type LiveScanOutput } from "../scanners/types";
+export type { LiveScanOutput };
 
 const PUBLIC_GROUPS = [
   "http://acs.amazonaws.com/groups/global/AllUsers",
   "http://acs.amazonaws.com/groups/global/AuthenticatedUsers",
 ];
 
-export interface LiveScanOutput {
-  resources: Resource[];
-  /** Services/resources that could not be read (e.g. AccessDenied). Shown to the user, scan still completes. */
-  warnings: string[];
-}
 
 const errName = (e: unknown) => (e as { name?: string })?.name ?? "Error";
 
@@ -190,13 +187,13 @@ export function parsePolicyDocument(doc: string | undefined): PolicyStatement[] 
   }));
 }
 
-export class AwsAuthError extends Error {}
+export class AwsAuthError extends ScanAuthError {}
 
 const AUTH_ERRORS = ["InvalidClientTokenId", "SignatureDoesNotMatch", "InvalidAccessKeyId", "UnrecognizedClientException", "ExpiredToken"];
 
 /** AWS throttling / transient errors: the job queue should retry the part instead of giving up. */
 const RETRYABLE = ["ThrottlingException", "Throttling", "RequestLimitExceeded", "TooManyRequestsException", "SlowDown", "ServiceUnavailable", "InternalError", "RequestTimeout", "TimeoutError"];
-export class RetryableAwsError extends Error {}
+export class RetryableAwsError extends RetryableScanError {}
 
 type Task = [label: string, run: () => Promise<Resource[]>];
 

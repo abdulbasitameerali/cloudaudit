@@ -46,23 +46,30 @@ model AuthToken {
 enum CredentialType {
   ROLE
   ACCESS_KEY
+  SERVICE_ACCOUNT
+  SERVICE_PRINCIPAL
+  SSH_KEY
 }
 
 /// How CloudAudit reaches a user's AWS account.
 /// ROLE: only the role ARN is stored (no secrets). ACCESS_KEY: keys stored only as AES-256-GCM ciphertext.
 model CloudCredential {
-  id               String         @id @default(cuid())
-  userId           String
-  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider         CloudProvider
-  type             CredentialType @default(ACCESS_KEY)
-  roleArn          String?
+  id                 String         @id @default(cuid())
+  userId             String
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider           CloudProvider
+  type               CredentialType @default(ACCESS_KEY)
+  roleArn            String?
   /// Last 4 chars of the access key id, for display only (ACCESS_KEY only)
-  keyHint          String?
-  encryptedPayload String?
-  region           String
-  createdAt        DateTime       @default(now())
-  scans            Scan[]
+  keyHint            String?
+  encryptedPayload   String?
+  region             String
+  /// Display name: GCP project id, Azure tenant, or user@host:port for SSH
+  label              String?
+  /// SSH only: SHA-256 host key fingerprint confirmed by the user; scans refuse a different key
+  hostKeyFingerprint String?
+  createdAt          DateTime       @default(now())
+  scans              Scan[]
 
   @@index([userId])
 }
@@ -76,6 +83,7 @@ enum CloudProvider {
   aws
   gcp
   azure
+  ssh
 }
 
 enum ScanStatus {

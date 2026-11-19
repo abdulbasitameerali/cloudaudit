@@ -9,7 +9,9 @@ import { liveScanSchema } from "@/lib/validation";
 import { listEnabledRegions } from "@/lib/aws/live-scan";
 import { AssumeRoleError, assumeCustomerRole, cloudAuditAccountId } from "@/lib/aws/assume-role";
 import type { AwsCredentials } from "@/lib/aws/config";
-import { createLiveScan, sealCredentials, type JobAuth } from "@/lib/jobs/scan-jobs";
+import { createLiveScan, loadConnection, sealCredentials, type JobAuth } from "@/lib/jobs/scan-jobs";
+import { scannerFor } from "@/lib/scanners";
+import { ScanAuthError } from "@/lib/scanners/types";
 import { enqueueScanParts } from "@/lib/jobs/queue";
 
 export const runtime = "nodejs";
@@ -42,6 +44,7 @@ async function regionsFor(creds: AwsCredentials, allRegions: boolean, region: st
  * - `{ method: "role", roleArn, region, allRegions? }` (recommended): assumes the user's read-only role.
  * - `{ method: "keys", accessKeyId, secretAccessKey, region, allRegions?, saveKeys? }`: keys are used for
  *   this scan only (sealed with AES-256-GCM inside the queued jobs) unless saveKeys is true.
+ * - `{ method: "connection", credentialId }`: a saved Google Cloud, Azure or SSH connection.
  * allRegions defaults to true: every region enabled in the account.
  */
 export const POST = withErrors(async (req: Request) => {
@@ -49,6 +52,25 @@ export const POST = withErrors(async (req: Request) => {
   const { id: userId } = await requireVerifiedUser();
   await enforceLimit("scan-live:user", userId);
   const input = liveScanSchema.parse(await req.json().catch(() => ({})));
+
+  if (input.method === "connection") {
+    const conn = await loadConnection(userId, input.credentialId);
+    if (!conn || conn.provider === "aws") throw new ApiError(404, "NOT_FOUND", "Connection not found");
+    const scanner = scannerFor(conn.provider);
+    let keys: string[];
+    try {
+      keys = await scanner.planParts!(conn.auth);
+    } catch (e) {
+      if (e instanceof ScanAuthError) throw new ApiError(400, "CONNECTION_FAILED", e.message);
+      throw e;
+    }
+    const { scanId, jobs } = await createLiveScan({
+      userId, credentialId: input.credentialId, auth: { credentialId: input.credentialId },
+      provider: conn.provider, keys, label: conn.label ?? conn.provider,
+    });
+    await enqueueScanParts(jobs);
+    return NextResponse.json({ scan: { id: scanId, status: "RUNNING", regions: [], parts: jobs.length } }, { status: 202 });
+  }
 
   let creds: AwsCredentials;
   let credentialId: string | null = null;

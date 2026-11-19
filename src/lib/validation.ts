@@ -43,9 +43,12 @@ const keyScan = z.object({
 });
 
 /** Old clients sent keys without a "method" field; treat those as a key scan. */
+/** Scan a saved Google Cloud, Azure or SSH connection (created with POST /api/connections/<provider>). */
+const connectionScan = z.object({ method: z.literal("connection"), credentialId: z.string().min(1).max(64) });
+
 export const liveScanSchema = z.preprocess(
   (v) => (v && typeof v === "object" && !("method" in v) ? { ...v, method: "keys" } : v),
-  z.discriminatedUnion("method", [roleScan, keyScan]),
+  z.discriminatedUnion("method", [roleScan, keyScan, connectionScan]),
 );
 export type LiveScanInput = z.infer<typeof liveScanSchema>;
 

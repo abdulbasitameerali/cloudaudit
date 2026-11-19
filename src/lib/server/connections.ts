@@ -3,7 +3,7 @@ import { prisma } from "./prisma";
 
 /** Public view of a saved connection. Never includes ciphertext. */
 export const connectionSelect = {
-  id: true, provider: true, type: true, roleArn: true, keyHint: true, region: true, createdAt: true,
+  id: true, provider: true, type: true, roleArn: true, keyHint: true, region: true, label: true, hostKeyFingerprint: true, createdAt: true,
   _count: { select: { scans: true } },
 } as const;
 

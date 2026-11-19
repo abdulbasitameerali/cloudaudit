@@ -1,15 +1,15 @@
 /**
- * Live scans as background jobs. A scan is split into parts ("global" for S3 + IAM, "region:<name>"
- * for EC2 + RDS). Each part runs as its own queue job, so no single request has to scan a whole
- * account within the serverless time limit. Parts are idempotent: a part is written once, so queue
- * retries never duplicate findings. The last part to finish computes the score.
+ * Live scans as background jobs, for every provider. A scan is split into parts (AWS: "global" for
+ * S3 + IAM and "region:<name>" for EC2 + RDS; other providers: see their scanner). Each part runs as its
+ * own queue job, so no single request has to scan a whole account within the serverless time limit.
+ * Parts are idempotent: a part is written once, so queue retries never duplicate findings. The last
+ * part to finish computes the score.
  */
 import { prisma } from "../server/prisma";
 import { decrypt, encrypt } from "../server/crypto";
 import { computeScore, runRules } from "../engine";
-import { AssumeRoleError, assumeCustomerRole } from "../aws/assume-role";
-import { AwsAuthError, RetryableAwsError, scanGlobalPart, scanRegionPart, type LiveScanOutput } from "../aws/live-scan";
-import type { AwsCredentials } from "../aws/config";
+import { scannerFor } from "../scanners";
+import { RetryableScanError, ScanAuthError, type LiveProvider, type ResolvedAuth } from "../scanners/types";
 
 export const MAX_ATTEMPTS = 3;
 /** A scan still RUNNING after this long is closed with whatever parts finished. */
@@ -17,8 +17,8 @@ export const SCAN_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
  * How a worker gets credentials. Never contains plaintext secrets:
- * - credentialId: a saved role or saved key connection (looked up and decrypted/assumed by the worker)
- * - sealed: one-off access keys, AES-256-GCM encrypted, so the queue only ever sees ciphertext
+ * - credentialId: a saved connection (looked up and decrypted, or its role assumed, by the worker)
+ * - sealed: one-off credentials, AES-256-GCM encrypted, so the queue only ever sees ciphertext
  */
 export type JobAuth = { credentialId: string } | { sealed: string };
 
@@ -28,19 +28,22 @@ export interface ScanPartJob {
   auth: JobAuth;
 }
 
-export const sealCredentials = (creds: AwsCredentials): JobAuth => ({ sealed: encrypt(JSON.stringify(creds)) });
+export const sealCredentials = (creds: unknown): JobAuth => ({ sealed: encrypt(JSON.stringify(creds)) });
 
+/** AWS part keys for a list of regions. */
 export const partKeys = (regions: string[]) => ["global", ...regions.map((r) => `region:${r}`)];
 
 /** Creates the scan and its parts. Returns the jobs to enqueue. */
 export async function createLiveScan(params: {
-  userId: string; label: string; regions: string[]; credentialId: string | null; auth: JobAuth;
+  userId: string; label: string; credentialId: string | null; auth: JobAuth;
+  provider?: LiveProvider; keys?: string[]; regions?: string[];
 }): Promise<{ scanId: string; jobs: ScanPartJob[] }> {
-  const keys = partKeys(params.regions);
+  const provider = params.provider ?? "aws";
+  const keys = params.keys ?? partKeys(params.regions ?? []);
   const scan = await prisma.scan.create({
     data: {
-      userId: params.userId, mode: "LIVE", provider: "aws", status: "RUNNING", credentialId: params.credentialId,
-      fileName: params.label, regions: params.regions,
+      userId: params.userId, mode: "LIVE", provider, status: "RUNNING", credentialId: params.credentialId,
+      fileName: params.label, regions: params.regions ?? [],
       parts: { create: keys.map((key) => ({ key })) },
     },
     select: { id: true },
@@ -48,31 +51,31 @@ export async function createLiveScan(params: {
   return { scanId: scan.id, jobs: keys.map((partKey) => ({ scanId: scan.id, partKey, auth: params.auth })) };
 }
 
-async function resolveCredentials(scanId: string, auth: JobAuth): Promise<AwsCredentials> {
-  if ("sealed" in auth) return JSON.parse(decrypt(auth.sealed));
-  const cred = await prisma.cloudCredential.findFirst({
-    // Scoped through the scan: a job can only use a connection owned by the scan's user.
-    where: { id: auth.credentialId, user: { scans: { some: { id: scanId } } } },
-    select: { type: true, roleArn: true, encryptedPayload: true, userId: true, user: { select: { awsExternalId: true } } },
-  });
-  if (!cred) throw new AwsAuthError("The connection used for this scan was deleted");
-  if (cred.type === "ROLE") {
-    if (!cred.roleArn || !cred.user.awsExternalId) throw new AwsAuthError("Role connection is incomplete");
-    try {
-      return await assumeCustomerRole({ roleArn: cred.roleArn, externalId: cred.user.awsExternalId, userId: cred.userId });
-    } catch (e) {
-      if (e instanceof AssumeRoleError) throw new AwsAuthError(e.message);
-      throw e;
-    }
-  }
-  if (!cred.encryptedPayload) throw new AwsAuthError("Saved keys are missing");
-  return JSON.parse(decrypt(cred.encryptedPayload));
+async function resolveAuth(scanId: string, auth: JobAuth): Promise<ResolvedAuth> {
+  const scan = await prisma.scan.findUnique({ where: { id: scanId }, select: { userId: true } });
+  if (!scan) throw new ScanAuthError("Scan not found");
+  if ("sealed" in auth) return { userId: scan.userId, type: "ONE_OFF", payload: JSON.parse(decrypt(auth.sealed)) };
+  // Scoped through the scan: a job can only use a connection owned by the scan's user.
+  const conn = await loadConnection(scan.userId, auth.credentialId);
+  if (!conn) throw new ScanAuthError("The connection used for this scan was deleted");
+  return conn.auth;
 }
 
-function runPart(creds: AwsCredentials, partKey: string): Promise<LiveScanOutput> {
-  if (partKey === "global") return scanGlobalPart(creds);
-  if (partKey.startsWith("region:")) return scanRegionPart(creds, partKey.slice("region:".length));
-  throw new Error(`Unknown scan part "${partKey}"`);
+/** A saved connection of this user, decrypted for scanning. Null when missing or someone else's. */
+export async function loadConnection(userId: string, credentialId: string): Promise<{ provider: LiveProvider; label: string | null; auth: ResolvedAuth } | null> {
+  const cred = await prisma.cloudCredential.findFirst({
+    where: { id: credentialId, userId },
+    select: { provider: true, label: true, type: true, roleArn: true, encryptedPayload: true, hostKeyFingerprint: true, user: { select: { awsExternalId: true } } },
+  });
+  if (!cred) return null;
+  return {
+    provider: cred.provider,
+    label: cred.label,
+    auth: {
+      userId, type: cred.type, roleArn: cred.roleArn, externalId: cred.user.awsExternalId, hostKeyFingerprint: cred.hostKeyFingerprint,
+      payload: cred.encryptedPayload ? JSON.parse(decrypt(cred.encryptedPayload)) : null,
+    },
+  };
 }
 
 export type PartOutcome = "done" | "skipped" | "failed" | "retry";
@@ -84,14 +87,14 @@ export type PartOutcome = "done" | "skipped" | "failed" | "retry";
 export async function runScanPart(job: ScanPartJob): Promise<PartOutcome> {
   const part = await prisma.scanPart.findUnique({
     where: { scanId_key: { scanId: job.scanId, key: job.partKey } },
-    select: { id: true, status: true, attempts: true, scan: { select: { status: true } } },
+    select: { id: true, status: true, attempts: true, scan: { select: { status: true, provider: true } } },
   });
   if (!part || part.status !== "PENDING" || part.scan.status !== "RUNNING") return "skipped";
   await prisma.scanPart.update({ where: { id: part.id }, data: { attempts: { increment: 1 } } });
 
   try {
-    const creds = await resolveCredentials(job.scanId, job.auth);
-    const { resources, warnings } = await runPart(creds, job.partKey);
+    const auth = await resolveAuth(job.scanId, job.auth);
+    const { resources, warnings } = await scannerFor(part.scan.provider).runPart(auth, job.partKey);
     const findings = runRules(resources);
 
     // Only the first run that flips PENDING -> DONE writes its results.
@@ -108,11 +111,11 @@ export async function runScanPart(job: ScanPartJob): Promise<PartOutcome> {
     await finalizeIfDone(job.scanId);
     return wrote ? "done" : "skipped";
   } catch (e) {
-    const retryable = !(e instanceof AwsAuthError) && part.attempts + 1 < MAX_ATTEMPTS;
+    const retryable = !(e instanceof ScanAuthError) && part.attempts + 1 < MAX_ATTEMPTS;
     if (retryable) return "retry";
-    const reason = e instanceof AwsAuthError || e instanceof RetryableAwsError ? e.message : "unexpected error";
-    if (!(e instanceof AwsAuthError) && !(e instanceof RetryableAwsError)) console.error(`[scan-part] ${job.scanId}/${job.partKey}`, e);
-    await failPart(job.scanId, part.id, job.partKey, reason);
+    const known = e instanceof ScanAuthError || e instanceof RetryableScanError;
+    if (!known) console.error(`[scan-part] ${job.scanId}/${job.partKey}`, e);
+    await failPart(job.scanId, part.id, job.partKey, known ? (e as Error).message : "unexpected error");
     return "failed";
   }
 }
@@ -120,7 +123,8 @@ export async function runScanPart(job: ScanPartJob): Promise<PartOutcome> {
 async function failPart(scanId: string, partId: string, partKey: string, reason: string) {
   const { count } = await prisma.scanPart.updateMany({ where: { id: partId, status: "PENDING" }, data: { status: "FAILED", error: reason } });
   if (count === 1) {
-    const label = partKey === "global" ? "S3 and IAM" : `EC2 and RDS in ${partKey.slice("region:".length)}`;
+    const scan = await prisma.scan.findUnique({ where: { id: scanId }, select: { provider: true } });
+    const label = scan ? scannerFor(scan.provider).partLabel(partKey) : partKey;
     await prisma.scan.update({ where: { id: scanId }, data: { warnings: { push: `${label}: not scanned (${reason})` } } });
   }
   await finalizeIfDone(scanId);

@@ -4,13 +4,14 @@ import { z } from "zod";
 import { appUrl } from "@/lib/server/email";
 import { runScanPart } from "@/lib/jobs/scan-jobs";
 import { WORKER_PATH } from "@/lib/jobs/queue";
+import { PART_KEY_PATTERN } from "@/lib/scanners";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const jobSchema = z.object({
   scanId: z.string().min(1).max(64),
-  partKey: z.string().regex(/^(global|region:[a-z0-9-]{3,30})$/),
+  partKey: z.string().regex(PART_KEY_PATTERN),
   auth: z.union([z.object({ credentialId: z.string().min(1).max(64) }), z.object({ sealed: z.string().startsWith("v2:").max(4096) })]),
 });
 
