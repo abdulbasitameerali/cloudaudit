@@ -116,22 +116,26 @@ for (const [file, want] of Object.entries(SAMPLE_EXPECT)) {
   });
 }
 
-await step("Live scan before email verification returns 403", async () => {
-  const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing" }), cookie: cookieA });
-  expect(r.status === 403 && r.body?.error?.code === "EMAIL_NOT_VERIFIED", `status ${r.status}: ${JSON.stringify(r.body)}`);
-  return "";
-});
+// Skipped when the server runs with EMAIL_VERIFICATION=off.
+const verificationOn = !(await call("/api/auth/me", { cookie: cookieA })).body?.user?.emailVerified;
+if (verificationOn) {
+  await step("Live scan before email verification returns 403", async () => {
+    const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing" }), cookie: cookieA });
+    expect(r.status === 403 && r.body?.error?.code === "EMAIL_NOT_VERIFIED", `status ${r.status}: ${JSON.stringify(r.body)}`);
+    return "";
+  });
 
-await step("Verify email with the link from the dev outbox", async () => {
-  expect(existsSync(OUTBOX), `no outbox at ${OUTBOX} (set EMAIL_OUTBOX or EMAIL_DEV_OUTBOX on the server)`);
-  const mail = readFileSync(OUTBOX, "utf8").trim().split("\n").map((l) => JSON.parse(l))
-    .reverse().find((m: { to: string; text: string }) => m.to === userA.email && m.text.includes("/verify-email?token="));
-  expect(mail, `no verification email for ${userA.email}`);
-  const token = new URL(mail.text.match(/https?:\/\/\S+verify-email\S+/)[0]).searchParams.get("token");
-  const r = await call("/api/auth/verify-email", json({ token }));
-  expect(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body)}`);
-  return "";
-});
+  await step("Verify email with the link from the dev outbox", async () => {
+    expect(existsSync(OUTBOX), `no outbox at ${OUTBOX} (set EMAIL_OUTBOX or EMAIL_DEV_OUTBOX on the server)`);
+    const mail = readFileSync(OUTBOX, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      .reverse().find((m: { to: string; text: string }) => m.to === userA.email && m.text.includes("/verify-email?token="));
+    expect(mail, `no verification email for ${userA.email}`);
+    const token = new URL(mail.text.match(/https?:\/\/\S+verify-email\S+/)[0]).searchParams.get("token");
+    const r = await call("/api/auth/verify-email", json({ token }));
+    expect(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body)}`);
+    return "";
+  });
+}
 
 await step("Live AWS scan (access keys, not saved) against Moto", async () => {
   const r = await call("/api/scans/live", { ...json({ method: "keys", accessKeyId: "testing", secretAccessKey: "testing", region: "us-east-1", allRegions: false }), cookie: cookieA });

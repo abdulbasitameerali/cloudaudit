@@ -20,6 +20,8 @@ How to deploy, operate and recover CloudAudit in production (Vercel + Neon + Ups
 - No QStash: live scans run inside the request function after the 202 (limit `maxDuration` 60 s, no redelivery). Fine for small accounts.
 - No `CRON_SECRET`: the daily retention job is rejected (401), so old scans aren't deleted.
 
+**Email verification switch:** set `EMAIL_VERIFICATION` to `off` to skip the "verify your email" step or `on` to require it, then redeploy. `on` needs Resend. While it is off, anyone can sign up with an address they do not own, so turn it on for a public launch. Accounts created while it was off must verify once it is on.
+
 A half-configured service (e.g. `RESEND_API_KEY` without `EMAIL_FROM`) is rejected at boot.
 
 The app **refuses to start in production** if any required variable is missing or unsafe (`src/lib/server/env.ts`), and it never accepts `AWS_ENDPOINT` there. A failed boot shows the list of problems in the Vercel function logs. The values themselves are never printed.

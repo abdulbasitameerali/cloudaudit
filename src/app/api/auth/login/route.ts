@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { emailVerificationRequired } from "@/lib/server/env";
 import { prisma } from "@/lib/server/prisma";
 import { ApiError, withErrors } from "@/lib/server/errors";
 import { checkPassword, withSession } from "@/lib/server/user-auth";
@@ -15,7 +16,7 @@ export const POST = withErrors(async (req: Request) => {
   // checkPassword runs bcrypt even when the user doesn't exist (no timing difference).
   if (!(await checkPassword(password, user?.passwordHash)) || !user) throw new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password");
   return withSession(
-    NextResponse.json({ user: { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null } }),
+    NextResponse.json({ user: { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null || !emailVerificationRequired() } }),
     user.id,
     user.tokenVersion,
   );

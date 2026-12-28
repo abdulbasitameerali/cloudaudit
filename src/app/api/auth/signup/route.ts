@@ -5,7 +5,7 @@ import { ApiError, withErrors } from "@/lib/server/errors";
 import { hashPassword, withSession } from "@/lib/server/user-auth";
 import { issueToken } from "@/lib/server/tokens";
 import { sendEmail, verificationEmail } from "@/lib/server/email";
-import { emailEnabled } from "@/lib/server/env";
+import { emailEnabled, emailVerificationRequired } from "@/lib/server/env";
 import { credentialsSchema } from "@/lib/validation";
 import { clientIp, enforceLimit } from "@/lib/server/rate-limit";
 
@@ -24,7 +24,7 @@ export const POST = withErrors(async (req: Request) => {
   }
 
   // A failed email must not fail signup: the user can resend it from the app.
-  if (!user.emailVerifiedAt) {
+  if (!user.emailVerifiedAt && emailVerificationRequired()) {
     try {
       await sendEmail(verificationEmail(user.email, await issueToken(user.id, "VERIFY_EMAIL")));
     } catch (e) {
@@ -32,5 +32,5 @@ export const POST = withErrors(async (req: Request) => {
     }
   }
 
-  return withSession(NextResponse.json({ user: { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null } }, { status: 201 }), user.id, user.tokenVersion);
+  return withSession(NextResponse.json({ user: { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null || !emailVerificationRequired() } }, { status: 201 }), user.id, user.tokenVersion);
 });

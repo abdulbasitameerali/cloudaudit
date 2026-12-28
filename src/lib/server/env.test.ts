@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertEnv } from "./env";
+import { assertEnv, emailVerificationRequired } from "./env";
 
 const base = {
   DATABASE_URL: "postgresql://u:p@host/db",
@@ -57,5 +57,26 @@ describe("assertEnv", () => {
     expect(msg).toMatch(/JWT_SECRET/);
     expect(msg).toMatch(/ENCRYPTION_KEY/);
     expect(msg).not.toContain(secret);
+  });
+});
+
+describe("EMAIL_VERIFICATION switch", () => {
+  const prod = { ...base, VERCEL_ENV: "production", APP_URL: "https://cloudaudit.example" };
+  const mail = { RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.example" };
+
+  it("defaults to on only where emails can be sent", () => {
+    expect(emailVerificationRequired(base)).toBe(true);
+    expect(emailVerificationRequired({ ...prod, ...mail })).toBe(true);
+    expect(emailVerificationRequired(prod)).toBe(false);
+  });
+  it("can be turned off and on, in production too", () => {
+    expect(emailVerificationRequired({ ...base, EMAIL_VERIFICATION: "off" })).toBe(false);
+    expect(emailVerificationRequired({ ...prod, ...mail, EMAIL_VERIFICATION: "off" })).toBe(false);
+    expect(emailVerificationRequired({ ...prod, ...mail, EMAIL_VERIFICATION: "on" })).toBe(true);
+  });
+  it("rejects typos, and on without an email provider in production", () => {
+    expect(() => assertEnv({ ...base, EMAIL_VERIFICATION: "false" })).toThrow(/must be on or off/);
+    expect(() => assertEnv({ ...prod, EMAIL_VERIFICATION: "on" })).toThrow(/needs RESEND_API_KEY/);
+    expect(() => assertEnv({ ...prod, EMAIL_VERIFICATION: "off" })).not.toThrow();
   });
 });

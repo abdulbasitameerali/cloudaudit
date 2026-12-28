@@ -1,3 +1,4 @@
+import { emailVerificationRequired } from "@/lib/server/env";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { ApiError } from "./errors";
@@ -22,7 +23,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     select: { id: true, email: true, emailVerifiedAt: true, tokenVersion: true },
   });
   if (!user || user.tokenVersion !== claims.tokenVersion) return null;
-  return { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null };
+  return { id: user.id, email: user.email, emailVerified: user.emailVerifiedAt !== null || !emailVerificationRequired() };
 });
 
 export async function getUserId(): Promise<string | null> {
